@@ -5,13 +5,14 @@ FROM node:${NODE_VERSION}-alpine AS build
 # PUBLIC_FOOD_SERVER_URL and PUBLIC_FOOD_SERVER_SOCKET_URL are read via
 # $env/static/public, which SvelteKit inlines at build time — so they must
 # be passed as --build-arg, not as runtime `docker run -e` / compose env.
+# TODO: reimplement it. Use volume or other
 ARG PUBLIC_FOOD_SERVER_URL
 ARG PUBLIC_FOOD_SERVER_SOCKET_URL
 ENV PUBLIC_FOOD_SERVER_URL=${PUBLIC_FOOD_SERVER_URL}
 ENV PUBLIC_FOOD_SERVER_SOCKET_URL=${PUBLIC_FOOD_SERVER_SOCKET_URL}
 
 # Set the working directory inside the container
-WORKDIR /usr/src/app
+WORKDIR /app
 
 # Copy package.json and package-lock.json to install dependencies
 COPY package*.json ./
@@ -26,12 +27,12 @@ COPY . .
 RUN npm run build
 
 # Stage 2: serve the static site
-FROM nginx:1.27-alpine AS prod
+FROM nginx:1.31.3-alpine-slim AS prod
 
 # SPA fallback: unknown paths resolve to index.html, client-side router takes over
 COPY nginx.conf /etc/nginx/conf.d/default.conf
 
-COPY --from=build /usr/src/app/build /usr/share/nginx/html
+COPY --from=build /app/build /usr/share/nginx/html
 
 EXPOSE 80
 
