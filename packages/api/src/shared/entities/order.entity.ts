@@ -44,7 +44,7 @@ export class Order {
     @JoinTable()
     products: Product[];
 
+    // The FK column (branchId) lives on this table: ManyToOne needs no @JoinTable / @JoinColumn
     @ManyToOne(() => Branch, { cascade: false })
-    @JoinTable()
     branch: Branch;
 }
