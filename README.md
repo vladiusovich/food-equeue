@@ -18,7 +18,7 @@ food-equeue/
 ├── packages/
 │   ├── api/     # NestJS backend (REST + WebSocket gateways), own Dockerfile
 │   └── web/     # SvelteKit customer-facing client (static SPA), own Dockerfile + nginx.conf
-├── docs/        # Architecture notes
+├── docs/        # Architecture notes, roadmap, Postman collection
 ├── docker-compose.yml       # postgres + api + web, for local/full-stack runs
 ├── docker-compose.dev.yml   # dev override: hot reload, API debugger (separate compose project)
 ├── docker-run.cmd           # Windows helper for the compose commands below
@@ -26,9 +26,11 @@ food-equeue/
 └── .vscode/launch.json      # "Docker: Attach to API" debug config
 ```
 
-The API is organized into `modules/client` (customer-facing, protected by the receipt session cookie), `modules/staff` (kitchen/counter operations), `modules/core` (branches, order execution-time calculator, dev seeder) and `modules/shared` (TypeORM entities, domain events). See [`packages/api/README.md`](packages/api/README.md) and [`packages/web/README.md`](packages/web/README.md) for per-package details.
+The API is organized into `modules/client` (customer-facing, protected by the receipt session cookie), `modules/staff` (kitchen/counter operations, staff login), `modules/core` (branches, order execution-time calculator, dev seeder) and `modules/shared` (TypeORM entities, domain events). See [`packages/api/README.md`](packages/api/README.md) and [`packages/web/README.md`](packages/web/README.md) for per-package details.
 
-> ⚠️ **Security status:** customer endpoints and the `/customers` socket are protected by the receipt session cookie (see [Customer flow](#customer-flow-receipt-qr)), but the `/staff/*` endpoints and the `/admin` WebSocket namespace have **no authentication**, and `/admin` allows CORS from any origin. Don't expose the API publicly until staff auth is in place (see [`docs/ARCHITECTURE-ANALYSIS.md`](docs/ARCHITECTURE-ANALYSIS.md)). Also, TypeORM runs with `synchronize: true` and there are no migrations — schema changes are applied automatically on startup and can drop data.
+**Auth in short:** customers are identified by the receipt they scanned (session cookie, see [Customer flow](#customer-flow-receipt-qr)); staff log in with a login and password (see [Staff auth](#staff-auth)).
+
+**Database:** there is no production yet and the database is disposable. TypeORM runs with `synchronize: true` and there are no migrations: after changing entities, reset the dev database (see Option B) and let it re-seed. Add migrations before the first real deploy.
 
 ## Getting Started
 
@@ -56,7 +58,7 @@ This builds and starts three containers:
 Notes:
 
 - The web app has no build-time config: it calls the API through its own origin (`/api`, `/socket.io`), which is what lets the receipt session cookie work. Customers should only ever use the web URL; the API port is published for staff tools and debugging.
-- `SEED_DEMO_DATA=true` in `.env` runs the database seeder on API startup (demo branches/products/orders — see `packages/api/src/modules/core/seeder/seeder.service.ts`). It upserts rows with fixed ids, so use it only on an empty or throwaway database; keep it `false` for real data.
+- `SEED_DEMO_DATA=true` in `.env` runs the database seeder on API startup (demo branches/products/orders and the demo staff accounts — see `packages/api/src/modules/core/seeder/seeder.service.ts`). It upserts rows with fixed ids and creates an `admin` with a publicly known password, so use it only on a throwaway database that isn't reachable from outside.
 
 On Windows the same is available via `docker-run.cmd prod-build` / `prod` / `prod-down`.
 
@@ -93,7 +95,7 @@ How it works / notes:
 - Images are built from the `dev` stage of each Dockerfile (dependencies only, no build); sources are bind-mounted, `node_modules` lives in an anonymous volume so the container keeps its own Linux install. `dev-build` passes `-V` so a rebuilt image gets fresh `node_modules`.
 - File watching uses polling (`packages/api/tsconfig.dev.json`, `CHOKIDAR_USEPOLLING` in `packages/web/vite.config.ts`) — Docker Desktop bind mounts on Windows don't forward file-change events.
 - The dev stack is a separate compose project (`food-equeue-dev`) with its own database, so it never touches prod data. Both stacks publish ports 3000, 5000 and 5432 — stop one before starting the other.
-- `vite dev` proxies `/api` and `/socket.io` to the `api` container (`API_PROXY_TARGET`). The web app is on port 5000 in both stacks, so one `CUSTOMER_APP_URL` in `.env` serves both. The dev API always seeds demo data (`SEED_DEMO_DATA` is forced to `true`) and logs receipt links for the seeded orders.
+- `vite dev` proxies `/api` and `/socket.io` to the `api` container (`API_PROXY_TARGET`). The web app is on port 5000 in both stacks, so one `CUSTOMER_APP_URL` in `.env` serves both. The dev API always seeds demo data (`SEED_DEMO_DATA` is forced to `true`) and logs receipt links for the seeded orders and the demo staff logins.
 - The debugger attaches after startup: breakpoints in `main.ts` or the seeder won't hit. It re-attaches automatically after each watch restart.
 - Reset the dev database: `docker-run.cmd dev-down`, then `docker volume rm food-equeue-dev_postgres_data`.
 
@@ -113,9 +115,10 @@ Configure environment:
 | Variable | Description |
 |---|---|
 | `PORT` | API port (default `3000`) |
-| `SEED_DEMO_DATA` | `true` upserts demo branches/products/orders (fixed ids) on startup — throwaway databases only (default `false`) |
+| `SEED_DEMO_DATA` | `true` upserts demo branches/products/orders (fixed ids) and demo staff accounts (password `dev-password`) on startup — throwaway databases only (default `false`) |
 | `CUSTOMER_APP_URL` | Public base URL where customers open the web app, no path (`http://localhost:5173` for a native run, `http://localhost:5000` for the Docker stacks). Receipt QR codes link to `<url>/api/r/<token>`, so the web server must proxy `/api` to the API; an `https://` URL makes the session cookie `Secure` |
 | `CUSTOMER_SESSION_GRACE_HOURS` | Optional (default `3`): how long a delivered/cancelled order stays visible to the customer |
+| `STAFF_SESSION_TTL_HOURS` | Optional (default `12`): how long a staff login lasts before logging in again |
 | `DB_HOST` / `DB_PORT` / `DB_USER` / `DB_PASSWORD` / `DB_NAME` | PostgreSQL connection |
 
 Run:
@@ -132,7 +135,7 @@ The API starts on <http://localhost:3000>, the web dev server on <http://localho
 
 The receipt QR is just a link (`<CUSTOMER_APP_URL>/api/r/<token>`), so the whole flow works in a desktop browser:
 
-1. Get a receipt link: with demo data (`SEED_DEMO_DATA=true`, always on in the Docker dev stack) the API logs links for the seeded orders (`dev-order-1..3`) on startup, and `POST /staff/orders` returns `receiptUrl` for a new order.
+1. Get a receipt link: with demo data (`SEED_DEMO_DATA=true`, always on in the Docker dev stack) the API logs links for the seeded orders (`dev-order-1..3`) on startup, and `POST /staff/orders` (logged in as staff, e.g. `staff1`) returns `receiptUrl` for a new order.
 2. Open it in the browser. The API sets the session cookie and redirects to `/order`, exactly as after a scan. Redirects are relative, so this works on whatever host you opened the app with (localhost or LAN IP).
 3. Several customers at once: every incognito window / browser profile has its own cookie jar, i.e. its own customer. Move orders along with `PUT /staff/orders` and watch the windows update.
 4. Mobile layout: Chrome DevTools device mode (Ctrl+Shift+M). Notifications work on desktop too; vibration needs a real phone.
@@ -152,9 +155,11 @@ Package-specific scripts (build, lint, test) live in `packages/api/package.json`
 
 | Area | Endpoints |
 |---|---|
-| Staff — Orders | `GET/POST/PUT /staff/orders` (`POST` returns `receiptUrl` for the receipt QR) |
-| Staff — Products | `GET/POST/PUT/DELETE /staff/products` |
-| Staff — QR Code | `GET /staff/orders/qr-code?orderId=` — reissues the receipt token (the old QR stops working) |
+| Staff — Auth | `POST /staff/auth/login` (sets the session cookie), `POST /staff/auth/logout`, `GET /staff/auth/me`, `POST /staff/auth/password` (own password) |
+| Staff — Users | `GET /staff/users`, `POST /staff/users`, `PATCH /staff/users/:id` (rename, role, move to another branch, reset password, (de)activate) |
+| Staff — Orders | `GET/POST/PUT /staff/orders` — own branch only for branch roles (`POST` returns `receiptUrl` for the receipt QR) |
+| Staff — Products | `GET/POST/PUT/DELETE /staff/products` — changes are admin-only |
+| Staff — QR Code | `POST /staff/orders/qr-code?orderId=` — reissues the receipt token (the old QR stops working), returns `{ url, qrCode }` |
 | Branches | `GET /branches?id=<id>` |
 | Client — Receipt | `GET /r/:token` — receipt QR target: sets the session cookie, `302` to `/order` (or `/scan-error`) |
 | Client — Session | `DELETE /customer/session` — forget the receipt |
@@ -170,16 +175,38 @@ Package-specific scripts (build, lint, test) live in `packages/api/package.json`
 
 The cookie only reaches the API if the browser sees one origin, so the web server proxies `/api/*` (path prefix stripped) and `/socket.io/*` to the API.
 
+#### Staff auth
+
+Staff log in with a login and password. `POST /staff/auth/login` sets the `eq_staff_session` cookie (`HttpOnly`, `SameSite=Strict`, `Secure` on https). It holds a random token whose sha256 is stored in `staff_session`, so logging out, deactivating an account or resetting its password ends sessions at once. Every `/staff/*` route except login needs the cookie: `401` without a valid session, `403` without the permission. The staff app must reach the API through a same-origin proxy, like the customer app (there is no CORS).
+
+| Role | Scope | Can |
+|---|---|---|
+| `admin` | every branch | everything: products, any branch's orders, any account (appoints managers, moves people between branches) |
+| `manager` | own branch | the branch's orders; the branch's `staff` accounts (hire, rename, reset password, deactivate) |
+| `staff` | own branch | the branch's orders (create, change status, reissue the receipt QR); read products |
+
+- **Roles are data in one file**: [`modules/staff/auth/roles.ts`](packages/api/src/modules/staff/auth/roles.ts) maps each role to permissions, a scope and the roles it may assign; code only checks permissions. A new role (say `cook`) is one entry there; the DB stores the role as a string.
+- **Branch**: branch-scoped users have exactly one `branchId`; everything they read or create is limited to it. Moving someone is `PATCH /staff/users/:id` `{ "branchId": 2 }` (admin): it applies to their next request without logging in again, and their sockets reconnect into the new branch.
+- **Who manages whom**: you only manage accounts whose role you could assign, so managers can't touch other managers or admins. Nobody changes their own role, status or password through `/staff/users` (own password: `POST /staff/auth/password`, which needs the current one).
+- **First admin**: the dev seeder creates `admin` / `manager1` / `staff1` (branch 1) / `staff2` (branch 2), all with password `dev-password`. On any other database use the CLI, which creates an admin or makes an existing account an admin with a new password (also for recovery):
+
+  ```bash
+  docker compose exec -it api node dist/cli/create-admin.js <login> [display name]   # prod stack
+  npm run cli:create-admin -w @food-equeue/api -- <login> [display name]            # native, from sources
+  ```
+
+  It asks for the password, or reads `STAFF_ADMIN_PASSWORD` when there is no terminal.
+
 ### WebSockets (Socket.io)
 
 | Namespace | Client → server | Server → client | Notes |
 |---|---|---|---|
 | `/customers` | — (the server joins room `branch:<id>` from the session cookie at handshake) | `customer.orders.updated` | Used by the web app; no session → `connect_error` `unauthorized` |
-| `/admin` | `staff.user.join` `{ branchId }` — joins room `branch:<id>` | `staff.orders.updated` | For the future staff app; ⚠️ no auth |
+| `/admin` | `staff.user.join` `{ branchId }` — admins only: also watch that branch | `staff.orders.updated` (that branch's orders) | For the future staff app. The server checks the staff cookie at handshake (`connect_error` `unauthorized` / `forbidden`) and joins the user's branch room itself; sockets are dropped when the user's access changes |
 
 Events are triggered by order created/updated domain events (`@nestjs/event-emitter`).
 
-A Postman collection covering all REST endpoints is in [`docs/postman/food-equeue.postman_collection.json`](docs/postman/food-equeue.postman_collection.json) (Postman → Import). Run folder *1. Receipt flow* in the Collection Runner first: it creates an order, scans its receipt and walks it to "delivered", saving `orderId` / `claimToken` for the other requests. `{{baseUrl}}` defaults to `http://localhost:5000/api` (Docker stacks); use `http://localhost:5173/api` for a native run. The older collection in the team workspace ("Food eQueue") predates the receipt-session change and is out of date.
+A Postman collection covering all REST endpoints is in [`docs/postman/food-equeue.postman_collection.json`](docs/postman/food-equeue.postman_collection.json) (Postman → Import). Run folder *0. Staff auth* first (logs in the demo cashier and admin), then *1. Receipt flow*: it creates an order, scans its receipt and walks it to "delivered", saving `orderId` / `claimToken` for the other requests. The whole collection runs green against the dev stack. `{{baseUrl}}` defaults to `http://localhost:5000/api` (Docker stacks); use `http://localhost:5173/api` for a native run. The older collection in the team workspace ("Food eQueue") predates the receipt-session change and is out of date.
 
 ## Deployment
 
@@ -189,18 +216,13 @@ There is no CI/CD pipeline at the moment — deploy manually on the target host:
 git pull
 cp .env.example .env   # first time only; set real secrets, keep SEED_DEMO_DATA=false
 docker compose up -d --build
+docker compose exec -it api node dist/cli/create-admin.js <login>   # first time only: the first admin
 ```
 
 `docker-compose.yml` tags the images `food-equeue/api:latest` / `food-equeue/web:latest` and builds the prod stage of each Dockerfile. Set `CUSTOMER_APP_URL` to the public URL of the web app (receipt QR codes use it). If TLS is terminated in front of the stack, use the `https://` URL so the session cookie gets the `Secure` flag. Customers only need the web URL (nginx proxies the API); the API port doesn't have to be public.
 
-### Upgrading to the receipt-session flow (December 2026)
-
-When deploying a version from before this change:
-
-- **`.env`**: rename `CLIENT_APP_URL` → `CUSTOMER_APP_URL` and drop the `/authorize` suffix (the API refuses to start with it); rename `IS_DEV` → `SEED_DEMO_DATA` (keep it `false` on real data). Remove `JWT_SECRET`, `JWT_EXPIRES_IN`, `CLIENT_APP_LOCAL_NETWORK_URL`, `IS_LOCAL_NETWORK_DEPLOY`, `PUBLIC_FOOD_SERVER_URL`, `PUBLIC_FOOD_SERVER_SOCKET_URL` — they are no longer read.
-- **Database**: on the first start TypeORM (`synchronize: true`) drops the `order.hash` column and adds `claimTokenHash`. QR codes printed before the upgrade stop working; reissue them with `GET /staff/orders/qr-code?orderId=` if needed.
-- **Images**: rebuild both (`docker compose up -d --build`): the web image now contains the nginx proxy config, the API image lost the JWT/bcrypt dependencies.
+There is no production deployment yet, so there are no upgrade steps: the schema follows the entities (`synchronize: true`) and the database is meant to be thrown away. Before the first real deploy: switch to migrations, and keep the API port private (staff and customers both go through the web origin).
 
 ## Architecture Notes
 
-See [`docs/ARCHITECTURE-ANALYSIS.md`](docs/ARCHITECTURE-ANALYSIS.md) for the current analysis of the client/staff split, database choice, and scaling plan.
+See [`docs/ARCHITECTURE-ANALYSIS.md`](docs/ARCHITECTURE-ANALYSIS.md) for the current analysis of the client/staff split, database choice, and scaling plan, and [`docs/ROADMAP.md`](docs/ROADMAP.md) for what is left to do (security hardening, test gaps, known bugs, the staff app).

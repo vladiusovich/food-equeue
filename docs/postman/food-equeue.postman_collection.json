@@ -2,13 +2,298 @@
     "info": {
         "_postman_id": "86ff2deb-0652-5d05-b858-8be27715667c",
         "name": "Food eQueue",
-        "description": "Food eQueue API after the receipt-session change (December 2026).\n\n**Base URL.** `{{baseUrl}}` points at the API *through the web app's proxy* — the same way the browser reaches it: `http://localhost:5000/api` for the Docker stacks (dev and prod), `http://localhost:5173/api` for a native `vite dev`. The API port (3000) works too, without the `/api` prefix.\n\n**Customer auth.** A receipt QR links to `/api/r/<claim token>`; the API sets the HttpOnly cookie `eq_session` (its value is the claim token) and redirects to `/order`. Customer requests here send `Cookie: eq_session={{claimToken}}` explicitly; Postman's cookie jar is disabled per request so runs are reproducible.\n\n**Start with** folder *1. Receipt flow* in the Collection Runner — it creates an order and saves `orderId` / `claimToken` for the rest.\n\n**Not included:** the Socket.IO namespaces (`/customers` — authenticated by the same cookie at handshake, emits `customer.orders.updated`; `/admin` — `staff.user.join` `{ branchId }`, emits `staff.orders.updated`). Postman's Socket.IO requests can't be stored in this collection format.\n\n⚠️ Staff endpoints have no authentication yet.",
+        "description": "Food eQueue API: receipt-session customer auth and staff login (December 2026).\n\n**Base URL.** `{{baseUrl}}` points at the API *through the web app's proxy* — the same way the browser reaches it: `http://localhost:5000/api` for the Docker stacks (dev and prod), `http://localhost:5173/api` for a native `vite dev`. The API port (3000) works too, without the `/api` prefix.\n\n**Customer auth.** A receipt QR links to `/api/r/<claim token>`; the API sets the HttpOnly cookie `eq_session` (its value is the claim token) and redirects to `/order`. Customer requests here send `Cookie: eq_session={{claimToken}}` explicitly; Postman's cookie jar is disabled per request so runs are reproducible.\n\n**Staff auth.** `POST /staff/auth/login` sets the HttpOnly cookie `eq_staff_session`. The login requests save its value to `staffSession` (cashier `{{staffLogin}}`) / `adminSession` (`{{adminLogin}}`), and staff requests send `Cookie: eq_staff_session={{staffSession}}` explicitly, like the customer ones. Demo accounts (`admin`, `manager1`, `staff1`, `staff2`, password `dev-password`) exist with `SEED_DEMO_DATA=true`.\n\n**Start with** folder *0. Staff auth* (logs both in), then *1. Receipt flow* in the Collection Runner — it creates an order and saves `orderId` / `claimToken` for the rest.\n\n**Not included:** the Socket.IO namespaces (`/customers` — authenticated by the same cookie at handshake, emits `customer.orders.updated`; `/admin` — authenticated by the staff cookie, joins the user's branch room; admins may pick a branch with `staff.user.join` `{ branchId }`; emits `staff.orders.updated`). Postman's Socket.IO requests can't be stored in this collection format.",
         "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
     },
     "item": [
         {
+            "name": "0. Staff auth",
+            "description": "Logs in the demo cashier and admin and saves their session cookies for the other folders. Run it first (or after the sessions expire: `STAFF_SESSION_TTL_HOURS`, 12 h by default).",
+            "item": [
+                {
+                    "name": "Log in (cashier)",
+                    "request": {
+                        "method": "POST",
+                        "header": [
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json"
+                            }
+                        ],
+                        "url": {
+                            "raw": "{{baseUrl}}/staff/auth/login",
+                            "host": [
+                                "{{baseUrl}}"
+                            ],
+                            "path": [
+                                "staff",
+                                "auth",
+                                "login"
+                            ]
+                        },
+                        "description": "Sets `eq_staff_session` (HttpOnly, SameSite=Strict). Returns the user with its role, scope and permissions. Wrong login and wrong password give the same `401 invalid_credentials`.",
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\n    \"login\": \"{{staffLogin}}\",\n    \"password\": \"{{staffPassword}}\"\n}",
+                            "options": {
+                                "raw": {
+                                    "language": "json"
+                                }
+                            }
+                        }
+                    },
+                    "protocolProfileBehavior": {
+                        "disableCookies": true
+                    },
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                                    "const match = (pm.response.headers.get('Set-Cookie') || '').match(/eq_staff_session=([^;]+)/);",
+                                    "pm.test('sets the HttpOnly staff session cookie', () => {",
+                                    "    pm.expect(match).to.not.be.null;",
+                                    "    pm.expect(pm.response.headers.get('Set-Cookie')).to.match(/HttpOnly/).and.match(/SameSite=Strict/);",
+                                    "});",
+                                    "if (match) pm.collectionVariables.set('staffSession', match[1]);"
+                                ]
+                            }
+                        }
+                    ]
+                },
+                {
+                    "name": "Log in (admin)",
+                    "request": {
+                        "method": "POST",
+                        "header": [
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json"
+                            }
+                        ],
+                        "url": {
+                            "raw": "{{baseUrl}}/staff/auth/login",
+                            "host": [
+                                "{{baseUrl}}"
+                            ],
+                            "path": [
+                                "staff",
+                                "auth",
+                                "login"
+                            ]
+                        },
+                        "description": "Same for the demo admin (global role: every branch, products, accounts).",
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\n    \"login\": \"{{adminLogin}}\",\n    \"password\": \"{{staffPassword}}\"\n}",
+                            "options": {
+                                "raw": {
+                                    "language": "json"
+                                }
+                            }
+                        }
+                    },
+                    "protocolProfileBehavior": {
+                        "disableCookies": true
+                    },
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                                    "const match = (pm.response.headers.get('Set-Cookie') || '').match(/eq_staff_session=([^;]+)/);",
+                                    "pm.test('sets the HttpOnly staff session cookie', () => {",
+                                    "    pm.expect(match).to.not.be.null;",
+                                    "    pm.expect(pm.response.headers.get('Set-Cookie')).to.match(/HttpOnly/).and.match(/SameSite=Strict/);",
+                                    "});",
+                                    "if (match) pm.collectionVariables.set('adminSession', match[1]);"
+                                ]
+                            }
+                        }
+                    ]
+                },
+                {
+                    "name": "Me",
+                    "request": {
+                        "method": "GET",
+                        "header": [
+                            {
+                                "key": "Cookie",
+                                "value": "eq_staff_session={{staffSession}}"
+                            }
+                        ],
+                        "url": {
+                            "raw": "{{baseUrl}}/staff/auth/me",
+                            "host": [
+                                "{{baseUrl}}"
+                            ],
+                            "path": [
+                                "staff",
+                                "auth",
+                                "me"
+                            ]
+                        },
+                        "description": "The logged-in user, as the staff app needs it to build its UI."
+                    },
+                    "protocolProfileBehavior": {
+                        "disableCookies": true
+                    },
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                                    "const me = pm.response.json();",
+                                    "pm.test('a branch-scoped cashier', () => pm.expect(me).to.include({ role: 'staff', scope: 'branch' }));",
+                                    "pm.test('permissions listed', () => pm.expect(me.permissions).to.include('orders.write'));"
+                                ]
+                            }
+                        }
+                    ]
+                },
+                {
+                    "name": "Log in — wrong password",
+                    "request": {
+                        "method": "POST",
+                        "header": [
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json"
+                            }
+                        ],
+                        "url": {
+                            "raw": "{{baseUrl}}/staff/auth/login",
+                            "host": [
+                                "{{baseUrl}}"
+                            ],
+                            "path": [
+                                "staff",
+                                "auth",
+                                "login"
+                            ]
+                        },
+                        "description": "No cookie, same answer as for an unknown login.",
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\n    \"login\": \"{{staffLogin}}\",\n    \"password\": \"not-the-password\"\n}",
+                            "options": {
+                                "raw": {
+                                    "language": "json"
+                                }
+                            }
+                        }
+                    },
+                    "protocolProfileBehavior": {
+                        "disableCookies": true
+                    },
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('401 Unauthorized', () => pm.response.to.have.status(401));",
+                                    "pm.test('reason invalid_credentials', () => pm.expect(pm.response.json().reason).to.eql('invalid_credentials'));",
+                                    "pm.test('no cookie', () => pm.expect(pm.response.headers.get('Set-Cookie')).to.be.undefined);"
+                                ]
+                            }
+                        }
+                    ]
+                },
+                {
+                    "name": "No session",
+                    "request": {
+                        "method": "GET",
+                        "header": [],
+                        "url": {
+                            "raw": "{{baseUrl}}/staff/orders",
+                            "host": [
+                                "{{baseUrl}}"
+                            ],
+                            "path": [
+                                "staff",
+                                "orders"
+                            ]
+                        },
+                        "description": "Every staff route except login answers 401 without a session."
+                    },
+                    "protocolProfileBehavior": {
+                        "disableCookies": true
+                    },
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('401 Unauthorized', () => pm.response.to.have.status(401));"
+                                ]
+                            }
+                        }
+                    ]
+                },
+                {
+                    "name": "Cashier can't manage products",
+                    "request": {
+                        "method": "POST",
+                        "header": [
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json"
+                            },
+                            {
+                                "key": "Cookie",
+                                "value": "eq_staff_session={{staffSession}}"
+                            }
+                        ],
+                        "url": {
+                            "raw": "{{baseUrl}}/staff/products",
+                            "host": [
+                                "{{baseUrl}}"
+                            ],
+                            "path": [
+                                "staff",
+                                "products"
+                            ]
+                        },
+                        "description": "Products are shared by all branches: only global roles (admin) change them.",
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\n    \"name\": \"Nope\",\n    \"price\": 1\n}",
+                            "options": {
+                                "raw": {
+                                    "language": "json"
+                                }
+                            }
+                        }
+                    },
+                    "protocolProfileBehavior": {
+                        "disableCookies": true
+                    },
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('403 Forbidden', () => pm.response.to.have.status(403));",
+                                    "pm.test('missing products.write', () => pm.expect(pm.response.json().missing).to.include('products.write'));"
+                                ]
+                            }
+                        }
+                    ]
+                }
+            ]
+        },
+        {
             "name": "1. Receipt flow",
-            "description": "The customer journey end to end. Run this folder with the Collection Runner (in order): the kitchen creates an order, the customer scans the receipt, sees the order, the order goes ready → delivered, the customer forgets the receipt.\n\nNeeds branch `{{branchId}}` to exist (demo data: `SEED_DEMO_DATA=true`, always on in the Docker dev stack).",
+            "description": "The customer journey end to end. Run this folder with the Collection Runner (in order): the kitchen creates an order, the customer scans the receipt, sees the order, the order goes ready → delivered, the customer forgets the receipt.\n\nNeeds branch `{{branchId}}` to exist (demo data: `SEED_DEMO_DATA=true`, always on in the Docker dev stack).\n\nKitchen requests use the cashier session from *0. Staff auth*.",
             "item": [
                 {
                     "name": "Create order (kitchen)",
@@ -18,6 +303,10 @@
                             {
                                 "key": "Content-Type",
                                 "value": "application/json"
+                            },
+                            {
+                                "key": "Cookie",
+                                "value": "eq_staff_session={{staffSession}}"
                             }
                         ],
                         "url": {
@@ -32,14 +321,14 @@
                         },
                         "body": {
                             "mode": "raw",
-                            "raw": "{\n    \"branchId\": {{branchId}},\n    \"products\": [\n        1,\n        2\n    ]\n}",
+                            "raw": "{\n    \"products\": [\n        1,\n        2\n    ]\n}",
                             "options": {
                                 "raw": {
                                     "language": "json"
                                 }
                             }
                         },
-                        "description": "Creates an order and returns `receiptUrl` — the link printed on the receipt as a QR code. Saves `orderId`, `receiptUrl` and `claimToken` to collection variables. Product ids 1 and 2 exist in the demo data; unknown ids are ignored."
+                        "description": "Creates an order in the cashier's branch (branch-scoped users can't name another one; admins must pass `branchId`) and returns `receiptUrl` — the link printed on the receipt as a QR code. Saves `orderId`, `receiptUrl` and `claimToken` to collection variables. Product ids 1 and 2 exist in the demo data; unknown ids are ignored."
                     },
                     "protocolProfileBehavior": {
                         "disableCookies": true
@@ -190,6 +479,10 @@
                             {
                                 "key": "Content-Type",
                                 "value": "application/json"
+                            },
+                            {
+                                "key": "Cookie",
+                                "value": "eq_staff_session={{staffSession}}"
                             }
                         ],
                         "url": {
@@ -276,6 +569,10 @@
                             {
                                 "key": "Content-Type",
                                 "value": "application/json"
+                            },
+                            {
+                                "key": "Cookie",
+                                "value": "eq_staff_session={{staffSession}}"
                             }
                         ],
                         "url": {
@@ -538,13 +835,18 @@
         },
         {
             "name": "3. Staff — Orders",
-            "description": "⚠️ No authentication yet: anyone who reaches the API can call these.",
+            "description": "Needs `orders.read` (`orders.write` to change). Branch-scoped users (manager, staff) only see and change their own branch's orders; another branch's order answers 404. Uses the cashier session from *0. Staff auth*.",
             "item": [
                 {
                     "name": "List orders",
                     "request": {
                         "method": "GET",
-                        "header": [],
+                        "header": [
+                            {
+                                "key": "Cookie",
+                                "value": "eq_staff_session={{staffSession}}"
+                            }
+                        ],
                         "url": {
                             "raw": "{{baseUrl}}/staff/orders",
                             "host": [
@@ -555,7 +857,7 @@
                                 "orders"
                             ]
                         },
-                        "description": "All orders with customer and products. `claimTokenHash` is never returned."
+                        "description": "Orders of the caller's branch. Admins see every branch and may filter with `?branchId=`."
                     },
                     "protocolProfileBehavior": {
                         "disableCookies": true
@@ -576,7 +878,12 @@
                     "name": "Find order by id",
                     "request": {
                         "method": "GET",
-                        "header": [],
+                        "header": [
+                            {
+                                "key": "Cookie",
+                                "value": "eq_staff_session={{staffSession}}"
+                            }
+                        ],
                         "url": {
                             "raw": "{{baseUrl}}/staff/orders?id={{orderId}}",
                             "host": [
@@ -613,7 +920,12 @@
                     "name": "Find orders by status",
                     "request": {
                         "method": "GET",
-                        "header": [],
+                        "header": [
+                            {
+                                "key": "Cookie",
+                                "value": "eq_staff_session={{staffSession}}"
+                            }
+                        ],
                         "url": {
                             "raw": "{{baseUrl}}/staff/orders?status=pending",
                             "host": [
@@ -655,6 +967,10 @@
                             {
                                 "key": "Content-Type",
                                 "value": "application/json"
+                            },
+                            {
+                                "key": "Cookie",
+                                "value": "eq_staff_session={{staffSession}}"
                             }
                         ],
                         "url": {
@@ -669,7 +985,7 @@
                         },
                         "body": {
                             "mode": "raw",
-                            "raw": "{\n    \"branchId\": {{branchId}},\n    \"products\": [\n        1,\n        2\n    ],\n    \"customerId\": 1\n}",
+                            "raw": "{\n    \"products\": [\n        1,\n        2\n    ]\n}",
                             "options": {
                                 "raw": {
                                     "language": "json"
@@ -707,6 +1023,10 @@
                             {
                                 "key": "Content-Type",
                                 "value": "application/json"
+                            },
+                            {
+                                "key": "Cookie",
+                                "value": "eq_staff_session={{staffSession}}"
                             }
                         ],
                         "url": {
@@ -748,8 +1068,13 @@
                 {
                     "name": "Reissue receipt QR",
                     "request": {
-                        "method": "GET",
-                        "header": [],
+                        "method": "POST",
+                        "header": [
+                            {
+                                "key": "Cookie",
+                                "value": "eq_staff_session={{staffSession}}"
+                            }
+                        ],
                         "url": {
                             "raw": "{{baseUrl}}/staff/orders/qr-code?orderId={{orderId}}",
                             "host": [
@@ -767,7 +1092,7 @@
                                 }
                             ]
                         },
-                        "description": "Returns an HTML snippet with the QR image and the link. Issues a **new** token every call: the previously printed QR stops working. Updates `claimToken`. Open it in a browser to scan the QR from the screen."
+                        "description": "Issues a **new** receipt token (POST: it changes state): the previously printed QR stops working. Returns `{ orderId, url, qrCode }`, `qrCode` being a PNG data URL for `<img src>`. Updates `claimToken`."
                     },
                     "protocolProfileBehavior": {
                         "disableCookies": true
@@ -778,10 +1103,13 @@
                             "script": {
                                 "type": "text/javascript",
                                 "exec": [
-                                    "pm.test('200 '.trim(), () => pm.response.to.have.status(200));",
-                                    "const match = pm.response.text().match(/\\/api\\/r\\/([\\w-]{22})/);",
-                                    "pm.test('page contains the new receipt link', () => pm.expect(match).to.not.be.null);",
-                                    "if (match) pm.collectionVariables.set('claimToken', match[1]);"
+                                    "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                                    "const body = pm.response.json();",
+                                    "pm.test('new receipt link and QR image', () => {",
+                                    "    pm.expect(body.url).to.match(/\\/api\\/r\\/[\\w-]{22}$/);",
+                                    "    pm.expect(body.qrCode).to.match(/^data:image\\/png;base64,/);",
+                                    "});",
+                                    "pm.collectionVariables.set('claimToken', body.url.split('/').pop());"
                                 ]
                             }
                         }
@@ -791,13 +1119,18 @@
         },
         {
             "name": "4. Staff — Products",
-            "description": "⚠️ No authentication yet.",
+            "description": "Products are shared by all branches. Reading needs `products.read` (every role, cashier session here); creating, changing and deleting need `products.write` (admin session here).",
             "item": [
                 {
                     "name": "List products",
                     "request": {
                         "method": "GET",
-                        "header": [],
+                        "header": [
+                            {
+                                "key": "Cookie",
+                                "value": "eq_staff_session={{staffSession}}"
+                            }
+                        ],
                         "url": {
                             "raw": "{{baseUrl}}/staff/products",
                             "host": [
@@ -828,7 +1161,12 @@
                     "name": "Find product",
                     "request": {
                         "method": "GET",
-                        "header": [],
+                        "header": [
+                            {
+                                "key": "Cookie",
+                                "value": "eq_staff_session={{staffSession}}"
+                            }
+                        ],
                         "url": {
                             "raw": "{{baseUrl}}/staff/products?id=1",
                             "host": [
@@ -870,6 +1208,10 @@
                             {
                                 "key": "Content-Type",
                                 "value": "application/json"
+                            },
+                            {
+                                "key": "Cookie",
+                                "value": "eq_staff_session={{adminSession}}"
                             }
                         ],
                         "url": {
@@ -917,6 +1259,10 @@
                             {
                                 "key": "Content-Type",
                                 "value": "application/json"
+                            },
+                            {
+                                "key": "Cookie",
+                                "value": "eq_staff_session={{adminSession}}"
                             }
                         ],
                         "url": {
@@ -958,7 +1304,12 @@
                     "name": "Delete product",
                     "request": {
                         "method": "DELETE",
-                        "header": [],
+                        "header": [
+                            {
+                                "key": "Cookie",
+                                "value": "eq_staff_session={{adminSession}}"
+                            }
+                        ],
                         "url": {
                             "raw": "{{baseUrl}}/staff/products?id={{productId}}",
                             "host": [
@@ -1112,6 +1463,305 @@
                     ]
                 }
             ]
+        },
+        {
+            "name": "7. Staff — Users",
+            "description": "Account management (`users.read` / `users.write`): admins manage everyone, managers only the `staff` of their own branch. Nobody changes their own role, status or password here (own password: `POST /staff/auth/password`). Uses the admin session from *0. Staff auth*.",
+            "item": [
+                {
+                    "name": "List users",
+                    "request": {
+                        "method": "GET",
+                        "header": [
+                            {
+                                "key": "Cookie",
+                                "value": "eq_staff_session={{adminSession}}"
+                            }
+                        ],
+                        "url": {
+                            "raw": "{{baseUrl}}/staff/users",
+                            "host": [
+                                "{{baseUrl}}"
+                            ],
+                            "path": [
+                                "staff",
+                                "users"
+                            ]
+                        },
+                        "description": "Admins see all accounts (`?branchId=` filters); managers only their branch's."
+                    },
+                    "protocolProfileBehavior": {
+                        "disableCookies": true
+                    },
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                                    "pm.test('no password hashes', () => pm.response.json().forEach((u) => pm.expect(u).to.not.have.property('passwordHash')));"
+                                ]
+                            }
+                        }
+                    ]
+                },
+                {
+                    "name": "Appoint a branch manager",
+                    "request": {
+                        "method": "POST",
+                        "header": [
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json"
+                            },
+                            {
+                                "key": "Cookie",
+                                "value": "eq_staff_session={{adminSession}}"
+                            }
+                        ],
+                        "url": {
+                            "raw": "{{baseUrl}}/staff/users",
+                            "host": [
+                                "{{baseUrl}}"
+                            ],
+                            "path": [
+                                "staff",
+                                "users"
+                            ]
+                        },
+                        "description": "Admins appoint managers of any branch. A manager may only create `staff` in their own branch (`branchId` can be omitted then). Logins are case-insensitive and unique; the response never contains the password hash.",
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\n    \"login\": \"{{newLogin}}\",\n    \"name\": \"New manager\",\n    \"password\": \"manager-password\",\n    \"role\": \"manager\",\n    \"branchId\": 1\n}",
+                            "options": {
+                                "raw": {
+                                    "language": "json"
+                                }
+                            }
+                        }
+                    },
+                    "protocolProfileBehavior": {
+                        "disableCookies": true
+                    },
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('201 Created', () => pm.response.to.have.status(201));",
+                                    "const user = pm.response.json();",
+                                    "pm.test('manager of branch 1', () => pm.expect(user).to.include({ role: 'manager', branchId: 1 }));",
+                                    "pm.test('no password hash', () => pm.expect(user).to.not.have.property('passwordHash'));",
+                                    "pm.collectionVariables.set('staffUserId', user.id);"
+                                ]
+                            }
+                        },
+                        {
+                            "listen": "prerequest",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.collectionVariables.set('newLogin', 'manager' + Date.now());"
+                                ]
+                            }
+                        }
+                    ]
+                },
+                {
+                    "name": "Move to another branch",
+                    "request": {
+                        "method": "PATCH",
+                        "header": [
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json"
+                            },
+                            {
+                                "key": "Cookie",
+                                "value": "eq_staff_session={{adminSession}}"
+                            }
+                        ],
+                        "url": {
+                            "raw": "{{baseUrl}}/staff/users/{{staffUserId}}",
+                            "host": [
+                                "{{baseUrl}}"
+                            ],
+                            "path": [
+                                "staff",
+                                "users",
+                                "{{staffUserId}}"
+                            ]
+                        },
+                        "description": "Moving someone is a change of `branchId`. It applies to their very next request without logging in again; their open sockets are dropped and reconnect into the new branch's room.",
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\n    \"branchId\": 2\n}",
+                            "options": {
+                                "raw": {
+                                    "language": "json"
+                                }
+                            }
+                        }
+                    },
+                    "protocolProfileBehavior": {
+                        "disableCookies": true
+                    },
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                                    "pm.test('now in branch 2', () => pm.expect(pm.response.json().branchId).to.eql(2));"
+                                ]
+                            }
+                        }
+                    ]
+                },
+                {
+                    "name": "Reset password",
+                    "request": {
+                        "method": "PATCH",
+                        "header": [
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json"
+                            },
+                            {
+                                "key": "Cookie",
+                                "value": "eq_staff_session={{adminSession}}"
+                            }
+                        ],
+                        "url": {
+                            "raw": "{{baseUrl}}/staff/users/{{staffUserId}}",
+                            "host": [
+                                "{{baseUrl}}"
+                            ],
+                            "path": [
+                                "staff",
+                                "users",
+                                "{{staffUserId}}"
+                            ]
+                        },
+                        "description": "Sets a new password and logs the user out everywhere.",
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\n    \"password\": \"another-password\"\n}",
+                            "options": {
+                                "raw": {
+                                    "language": "json"
+                                }
+                            }
+                        }
+                    },
+                    "protocolProfileBehavior": {
+                        "disableCookies": true
+                    },
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('200 OK', () => pm.response.to.have.status(200));"
+                                ]
+                            }
+                        }
+                    ]
+                },
+                {
+                    "name": "Deactivate",
+                    "request": {
+                        "method": "PATCH",
+                        "header": [
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json"
+                            },
+                            {
+                                "key": "Cookie",
+                                "value": "eq_staff_session={{adminSession}}"
+                            }
+                        ],
+                        "url": {
+                            "raw": "{{baseUrl}}/staff/users/{{staffUserId}}",
+                            "host": [
+                                "{{baseUrl}}"
+                            ],
+                            "path": [
+                                "staff",
+                                "users",
+                                "{{staffUserId}}"
+                            ]
+                        },
+                        "description": "Deactivated accounts can't log in and are logged out at once. Accounts are deactivated rather than deleted. `isActive: true` brings them back.",
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\n    \"isActive\": false\n}",
+                            "options": {
+                                "raw": {
+                                    "language": "json"
+                                }
+                            }
+                        }
+                    },
+                    "protocolProfileBehavior": {
+                        "disableCookies": true
+                    },
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                                    "pm.test('inactive', () => pm.expect(pm.response.json().isActive).to.be.false);"
+                                ]
+                            }
+                        }
+                    ]
+                },
+                {
+                    "name": "Cashier can't list users",
+                    "request": {
+                        "method": "GET",
+                        "header": [
+                            {
+                                "key": "Cookie",
+                                "value": "eq_staff_session={{staffSession}}"
+                            }
+                        ],
+                        "url": {
+                            "raw": "{{baseUrl}}/staff/users",
+                            "host": [
+                                "{{baseUrl}}"
+                            ],
+                            "path": [
+                                "staff",
+                                "users"
+                            ]
+                        },
+                        "description": "`staff` has no `users.read`."
+                    },
+                    "protocolProfileBehavior": {
+                        "disableCookies": true
+                    },
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('403 Forbidden', () => pm.response.to.have.status(403));"
+                                ]
+                            }
+                        }
+                    ]
+                }
+            ]
         }
     ],
     "variable": [
@@ -1123,7 +1773,7 @@
         {
             "key": "branchId",
             "value": "1",
-            "description": "Branch 1 exists in the demo data"
+            "description": "Branch 1 exists in the demo data; the demo cashier works there"
         },
         {
             "key": "orderId",
@@ -1144,6 +1794,41 @@
             "key": "productId",
             "value": "",
             "description": "Set by Create product"
+        },
+        {
+            "key": "staffLogin",
+            "value": "staff1",
+            "description": "Demo cashier of branch 1 (seeded with SEED_DEMO_DATA=true)"
+        },
+        {
+            "key": "adminLogin",
+            "value": "admin",
+            "description": "Demo admin (seeded)"
+        },
+        {
+            "key": "staffPassword",
+            "value": "dev-password",
+            "description": "Password of every demo staff account"
+        },
+        {
+            "key": "staffSession",
+            "value": "",
+            "description": "Cashier's eq_staff_session cookie value; set by Log in (cashier)"
+        },
+        {
+            "key": "adminSession",
+            "value": "",
+            "description": "Admin's eq_staff_session cookie value; set by Log in (admin)"
+        },
+        {
+            "key": "staffUserId",
+            "value": "",
+            "description": "Set by Appoint a branch manager"
+        },
+        {
+            "key": "newLogin",
+            "value": "",
+            "description": "Set by Appoint a branch manager (unique per run)"
         }
     ]
 }
