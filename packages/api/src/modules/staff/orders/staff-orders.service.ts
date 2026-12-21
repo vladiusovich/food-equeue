@@ -10,7 +10,7 @@ import { Order, Customer, Product, Branch } from "src/modules/shared";
 import UpdateOrderRequest from "./models/requests/update-order.request";
 import FindOrderRequest from "./models/requests/find-order.request";
 import { issueClaimToken } from "src/modules/shared/utils/claim-token";
-import { buildReceiptUrl, resolveClientAppUrl } from "src/config/client-app-url";
+import { buildReceiptUrl, resolveCustomerAppUrl } from "src/config/customer-app-url";
 
 export type CreatedOrder = Order & { receiptUrl: string };
 
@@ -83,7 +83,7 @@ export class OrdersStaffService {
 
         return {
             ...order,
-            receiptUrl: buildReceiptUrl(resolveClientAppUrl(this.configService), claimToken.token),
+            receiptUrl: buildReceiptUrl(resolveCustomerAppUrl(this.configService), claimToken.token),
         } as CreatedOrder;
     }
 

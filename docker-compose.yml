@@ -26,10 +26,8 @@ services:
                 condition: service_healthy
         environment:
             PORT: 3000
-            IS_DEV: ${IS_DEV:-false}
-            IS_LOCAL_NETWORK_DEPLOY: ${IS_LOCAL_NETWORK_DEPLOY:-false}
-            CLIENT_APP_URL: ${CLIENT_APP_URL}
-            CLIENT_APP_LOCAL_NETWORK_URL: ${CLIENT_APP_LOCAL_NETWORK_URL}
+            SEED_DEMO_DATA: ${SEED_DEMO_DATA:-false}
+            CUSTOMER_APP_URL: ${CUSTOMER_APP_URL}
             CUSTOMER_SESSION_GRACE_HOURS: ${CUSTOMER_SESSION_GRACE_HOURS:-3}
             DB_HOST: postgres
             DB_PORT: 5432

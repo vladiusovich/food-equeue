@@ -7,7 +7,6 @@ import { SESSION_COOKIE } from "./session.cookie";
 describe("ReceiptController", () => {
     const sessionService = {
         resolve: jest.fn<Promise<SessionResolution>, [string]>(),
-        clientAppUrl: "https://app.test",
         useSecureCookie: true,
     };
     const controller = new ReceiptController(
@@ -28,7 +27,7 @@ describe("ReceiptController", () => {
             "tok",
             expect.objectContaining({ httpOnly: true, secure: true, sameSite: "lax", path: "/" }),
         );
-        expect(res.redirect).toHaveBeenCalledWith(302, "https://app.test/order");
+        expect(res.redirect).toHaveBeenCalledWith(302, "/order");
         expect(res.setHeader).toHaveBeenCalledWith("Cache-Control", "no-store");
     });
 
@@ -39,7 +38,7 @@ describe("ReceiptController", () => {
         await controller.claim("tok", res);
 
         expect(res.cookie).not.toHaveBeenCalled();
-        expect(res.redirect).toHaveBeenCalledWith(302, `https://app.test/scan-error?reason=${state}`);
+        expect(res.redirect).toHaveBeenCalledWith(302, `/scan-error?reason=${state}`);
     });
 
     it("clears the cookie on logout", () => {

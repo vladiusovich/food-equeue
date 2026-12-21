@@ -22,10 +22,8 @@ export function loadE2eEnv(): void {
 
     const defaults: Record<string, string> = {
         PORT: "3000",
-        IS_DEV: "false",
-        IS_LOCAL_NETWORK_DEPLOY: "false",
-        CLIENT_APP_URL: "http://localhost:5173",
-        CLIENT_APP_LOCAL_NETWORK_URL: "http://localhost:5173",
+        SEED_DEMO_DATA: "false",
+        CUSTOMER_APP_URL: "http://localhost:5000",
         DB_HOST: "localhost",
         DB_PORT: "5432",
         DB_USER: fromFile.DB_USER ?? "food_equeue",

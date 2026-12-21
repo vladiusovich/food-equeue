@@ -8,7 +8,7 @@ How to run the whole stack (Docker or natively) and all env variables: see the [
 
 ```
 src/
-├── main.ts                  # bootstrap; runs the seeder when IS_DEV=true
+├── main.ts                  # bootstrap; runs the seeder when SEED_DEMO_DATA=true
 ├── app.module.ts
 ├── config/                  # env validation (Joi), DB (TypeORM), logger (winston)
 ├── middlewares/

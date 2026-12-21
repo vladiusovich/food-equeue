@@ -14,7 +14,7 @@ export class QrCodeOrderController {
             <div>
                 <img src="${qrInfo.qrCode}" alt="QR Code" />
                 <p>Order ID: ${orderId}</p>
-                ${(qrInfo.url && `<p>Url: ${qrInfo.url}</p>`) || ""}
+                <p>Url: ${qrInfo.url}</p>
             </div>
         `;
     }

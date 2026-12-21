@@ -25,7 +25,7 @@ describe("SeederService", () => {
                 { provide: getRepositoryToken(Product), useValue: repos.product },
                 { provide: getRepositoryToken(Customer), useValue: repos.customer },
                 { provide: getRepositoryToken(Order), useValue: repos.order },
-                { provide: ConfigService, useValue: { get: (key: string) => (key === "CLIENT_APP_URL" ? "http://app.test" : undefined) } },
+                { provide: ConfigService, useValue: { get: (key: string) => (key === "CUSTOMER_APP_URL" ? "http://app.test" : undefined) } },
                 { provide: WINSTON_MODULE_PROVIDER, useValue: { info: jest.fn() } },
             ],
         }).compile();

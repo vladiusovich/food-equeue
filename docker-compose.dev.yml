@@ -2,7 +2,9 @@
 # Usage: docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d
 #   (or `docker-run.cmd dev`)
 #
-# Ports: api 3000, api debugger 9229, web (vite) 5173, postgres 5432.
+# Ports: api 3000, api debugger 9229, web (vite) 5000, postgres 5432.
+# The web app is published on 5000 like the prod stack, so CUSTOMER_APP_URL from
+# the root .env (http://localhost:5000) is right for both stacks.
 #
 # Separate compose project (`food-equeue-dev`): its containers and its
 # postgres volume (food-equeue-dev_postgres_data) never touch the prod stack.
@@ -22,9 +24,8 @@ services:
         build:
             target: dev
         environment:
-            IS_DEV: ${IS_DEV:-true}
-            # QR codes must point at the vite dev server, not the prod nginx port
-            CLIENT_APP_URL: ${DEV_CLIENT_APP_URL:-http://localhost:5173}
+            # The dev database has its own volume: always fill it with demo data
+            SEED_DEMO_DATA: "true"
         # Start command is the Dockerfile's dev CMD: nest --watch with
         # tsconfig.dev.json (polling — Docker Desktop bind mounts don't forward
         # inotify events from the Windows host) and the debugger on 9229.
@@ -46,6 +47,7 @@ services:
             - ./packages/web:/app
             - /app/node_modules
             - /app/.svelte-kit
-        # !override: replace prod's 5000:80 (nginx) instead of appending to it
+        # !override: replace prod's 5000:80 (nginx) instead of appending to it.
+        # Same host port as prod, so receipt links (CUSTOMER_APP_URL) work for both stacks.
         ports: !override
-            - "127.0.0.1:5173:5173"
+            - "127.0.0.1:5000:5173"

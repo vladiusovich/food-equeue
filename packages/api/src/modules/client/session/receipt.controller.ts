@@ -19,21 +19,22 @@ export class ReceiptController {
     @Get("r/:token")
     async claim(@Param("token") token: string, @Res() res: Response): Promise<void> {
         const resolution = await this.sessionService.resolve(token);
-        const appUrl = this.sessionService.clientAppUrl;
 
         // The token is in the path: keep it out of caches and out of Referer headers.
         res.setHeader("Cache-Control", "no-store");
         res.setHeader("Referrer-Policy", "no-referrer");
 
+        // Relative redirects: the request came through the web app's proxy, so the browser
+        // stays on whatever host it used (localhost or LAN IP), whatever CUSTOMER_APP_URL says.
         if (resolution.state !== "active") {
             this.logger.info(`Receipt claim rejected: ${resolution.state}`);
-            res.redirect(302, `${appUrl}/scan-error?reason=${resolution.state}`);
+            res.redirect(302, `/scan-error?reason=${resolution.state}`);
             return;
         }
 
         this.logger.info(`Receipt claimed for order ${resolution.session.orderId}`);
         res.cookie(SESSION_COOKIE, token, sessionCookieOptions(this.sessionService.useSecureCookie));
-        res.redirect(302, `${appUrl}/order`);
+        res.redirect(302, "/order");
     }
 
     @Delete("customer/session")

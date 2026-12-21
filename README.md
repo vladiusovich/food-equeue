@@ -56,7 +56,7 @@ This builds and starts three containers:
 Notes:
 
 - The web app has no build-time config: it calls the API through its own origin (`/api`, `/socket.io`), which is what lets the receipt session cookie work. Customers should only ever use the web URL; the API port is published for staff tools and debugging.
-- Setting `IS_DEV=true` in `.env` runs the database seeder on API startup (sample branches/products/orders — see `packages/api/src/modules/core/seeder/seeder.service.ts`), useful for a fresh empty Postgres volume.
+- `SEED_DEMO_DATA=true` in `.env` runs the database seeder on API startup (demo branches/products/orders — see `packages/api/src/modules/core/seeder/seeder.service.ts`). It upserts rows with fixed ids, so use it only on an empty or throwaway database; keep it `false` for real data.
 
 On Windows the same is available via `docker-run.cmd prod-build` / `prod` / `prod-down`.
 
@@ -65,7 +65,7 @@ On Windows the same is available via `docker-run.cmd prod-build` / `prod` / `pro
 Runs the same three services, but from source: edits on the host are picked up without rebuilding images, and the API exposes a Node debugger.
 
 ```bash
-cp .env.example .env   # once; IS_DEV=true seeds sample data
+cp .env.example .env   # once (the dev stack always seeds demo data into its own database)
 docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d --build -V   # first run / after deps change
 docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d              # everyday start
 docker compose -f docker-compose.yml -f docker-compose.dev.yml down               # stop
@@ -83,7 +83,7 @@ On Windows use the helper instead (from PowerShell prefix with `.\`):
 
 | Service | URL | Notes |
 | --- | --- | --- |
-| `web` | <http://localhost:5173> | `vite dev` with HMR |
+| `web` | <http://localhost:5000> | `vite dev` with HMR (container port 5173, published on 5000 like the prod stack) |
 | `api` | <http://localhost:3000> | `nest start --watch`, restarts on change |
 | API debugger | `localhost:9229` | Attach with VS Code → Run and Debug → **Docker: Attach to API** |
 | `postgres` | localhost:5432 | Volume `food-equeue-dev_postgres_data` |
@@ -92,8 +92,8 @@ How it works / notes:
 
 - Images are built from the `dev` stage of each Dockerfile (dependencies only, no build); sources are bind-mounted, `node_modules` lives in an anonymous volume so the container keeps its own Linux install. `dev-build` passes `-V` so a rebuilt image gets fresh `node_modules`.
 - File watching uses polling (`packages/api/tsconfig.dev.json`, `CHOKIDAR_USEPOLLING` in `packages/web/vite.config.ts`) — Docker Desktop bind mounts on Windows don't forward file-change events.
-- The dev stack is a separate compose project (`food-equeue-dev`) with its own database, so it never touches prod data. Both stacks publish ports 3000 and 5432 — stop one before starting the other.
-- `vite dev` proxies `/api` and `/socket.io` to the `api` container (`API_PROXY_TARGET`). `CLIENT_APP_URL` defaults to `http://localhost:5173` (override with `DEV_CLIENT_APP_URL`), so QR codes point at the dev server.
+- The dev stack is a separate compose project (`food-equeue-dev`) with its own database, so it never touches prod data. Both stacks publish ports 3000, 5000 and 5432 — stop one before starting the other.
+- `vite dev` proxies `/api` and `/socket.io` to the `api` container (`API_PROXY_TARGET`). The web app is on port 5000 in both stacks, so one `CUSTOMER_APP_URL` in `.env` serves both. The dev API always seeds demo data (`SEED_DEMO_DATA` is forced to `true`) and logs receipt links for the seeded orders.
 - The debugger attaches after startup: breakpoints in `main.ts` or the seeder won't hit. It re-attaches automatically after each watch restart.
 - Reset the dev database: `docker-run.cmd dev-down`, then `docker volume rm food-equeue-dev_postgres_data`.
 
@@ -113,10 +113,8 @@ Configure environment:
 | Variable | Description |
 |---|---|
 | `PORT` | API port (default `3000`) |
-| `IS_DEV` | Dev mode: runs the DB seeder on startup and returns the plain URL alongside QR codes |
-| `IS_LOCAL_NETWORK_DEPLOY` | Together with `IS_DEV=true`, QR codes point to `CLIENT_APP_LOCAL_NETWORK_URL` (testing from a phone on the LAN) |
-| `CLIENT_APP_URL` | Public base URL of the web app, no path, e.g. `http://localhost:5173`. Receipt QR codes link to `<url>/api/r/<token>`, so the web server must proxy `/api` to the API |
-| `CLIENT_APP_LOCAL_NETWORK_URL` | LAN base URL of the web app |
+| `SEED_DEMO_DATA` | `true` upserts demo branches/products/orders (fixed ids) on startup — throwaway databases only (default `false`) |
+| `CUSTOMER_APP_URL` | Public base URL where customers open the web app, no path (`http://localhost:5173` for a native run, `http://localhost:5000` for the Docker stacks). Receipt QR codes link to `<url>/api/r/<token>`, so the web server must proxy `/api` to the API; an `https://` URL makes the session cookie `Secure` |
 | `CUSTOMER_SESSION_GRACE_HOURS` | Optional (default `3`): how long a delivered/cancelled order stays visible to the customer |
 | `DB_HOST` / `DB_PORT` / `DB_USER` / `DB_PASSWORD` / `DB_NAME` | PostgreSQL connection |
 
@@ -129,6 +127,17 @@ npm run dev:web     # web only
 ```
 
 The API starts on <http://localhost:3000>, the web dev server on <http://localhost:5173>.
+
+### Testing the customer flow without a phone
+
+The receipt QR is just a link (`<CUSTOMER_APP_URL>/api/r/<token>`), so the whole flow works in a desktop browser:
+
+1. Get a receipt link: with demo data (`SEED_DEMO_DATA=true`, always on in the Docker dev stack) the API logs links for the seeded orders (`dev-order-1..3`) on startup, and `POST /staff/orders` returns `receiptUrl` for a new order.
+2. Open it in the browser. The API sets the session cookie and redirects to `/order`, exactly as after a scan. Redirects are relative, so this works on whatever host you opened the app with (localhost or LAN IP).
+3. Several customers at once: every incognito window / browser profile has its own cookie jar, i.e. its own customer. Move orders along with `PUT /staff/orders` and watch the windows update.
+4. Mobile layout: Chrome DevTools device mode (Ctrl+Shift+M). Notifications work on desktop too; vibration needs a real phone.
+
+**Phone on the same network** — run natively (the Docker stacks publish ports on `127.0.0.1` only), set `CUSTOMER_APP_URL=http://<your-lan-ip>:5173` in `packages/api/.env` and restart the API.
 
 ## Scripts
 
@@ -154,8 +163,8 @@ Package-specific scripts (build, lint, test) live in `packages/api/package.json`
 
 #### Customer flow (receipt QR)
 
-1. `POST /staff/orders` creates the order with a random claim token; only its sha256 is stored. The response's `receiptUrl` (`<CLIENT_APP_URL>/api/r/<token>`) is printed on the receipt as a QR code.
-2. The customer scans it. `GET /r/:token` finds the order, sets the `eq_session` cookie (`HttpOnly`, `SameSite=Lax`, `Secure` on https) and redirects to `<CLIENT_APP_URL>/order`. Unknown or expired receipts redirect to `/scan-error?reason=not_found|expired`.
+1. `POST /staff/orders` creates the order with a random claim token; only its sha256 is stored. The response's `receiptUrl` (`<CUSTOMER_APP_URL>/api/r/<token>`) is printed on the receipt as a QR code.
+2. The customer scans it. `GET /r/:token` finds the order, sets the `eq_session` cookie (`HttpOnly`, `SameSite=Lax`, `Secure` when `CUSTOMER_APP_URL` is https) and redirects to `/order` (relative: the browser stays on the host it came from). Unknown or expired receipts redirect to `/scan-error?reason=not_found|expired`.
 3. The web app calls `GET /customer/order` and opens the `/customers` socket; both identify the order from the cookie only (`401` / `connect_error: unauthorized` without a valid one).
 4. The link is reusable. A delivered/cancelled order stays accessible for `CUSTOMER_SESSION_GRACE_HOURS`, then the receipt and the cookie stop working.
 
@@ -178,11 +187,11 @@ There is no CI/CD pipeline at the moment — deploy manually on the target host:
 
 ```bash
 git pull
-cp .env.example .env   # first time only; set real secrets and IS_DEV=false
+cp .env.example .env   # first time only; set real secrets, keep SEED_DEMO_DATA=false
 docker compose up -d --build
 ```
 
-`docker-compose.yml` tags the images `food-equeue/api:latest` / `food-equeue/web:latest` and builds the prod stage of each Dockerfile. Set `CLIENT_APP_URL` to the public URL of the web app (receipt QR codes and redirects use it). If TLS is terminated in front of the stack, use the `https://` URL so the session cookie gets the `Secure` flag.
+`docker-compose.yml` tags the images `food-equeue/api:latest` / `food-equeue/web:latest` and builds the prod stage of each Dockerfile. Set `CUSTOMER_APP_URL` to the public URL of the web app (receipt QR codes use it). If TLS is terminated in front of the stack, use the `https://` URL so the session cookie gets the `Secure` flag.
 
 ## Architecture Notes
 

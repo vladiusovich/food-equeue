@@ -62,7 +62,7 @@ goto :eof
 :usage
 echo Usage: docker-run.cmd [dev^|dev-build^|dev-down^|prod^|prod-build^|prod-down^|logs-api^|logs-web^|down]
 echo.
-echo   dev         Start dev stack (hot reload, ports 3000/5173/5432/9229)
+echo   dev         Start dev stack (hot reload, ports 3000/5000/5432/9229)
 echo   dev-build   Start dev stack, rebuilding images first
 echo   dev-down    Stop dev stack
 echo   prod        Start prod stack (static SPA via nginx, ports 3000/5000/5432)

@@ -9,9 +9,7 @@ async function bootstrap() {
     const seederService = app.get(SeederService);
     const configService = app.get(ConfigService);
 
-    const isDevelopment = configService.get<boolean>("IS_DEV", false);
-
-    if (isDevelopment) {
+    if (configService.get<boolean>("SEED_DEMO_DATA", false)) {
         await seederService.seed();
     }
 
@@ -21,7 +19,7 @@ async function bootstrap() {
 
     await app.listen(port);
 
-    console.log(`Application (${isDevelopment ? "development" : "production"} mode) is running on: ${await app.getUrl()}`);
+    console.log(`Application is running on: ${await app.getUrl()}`);
 }
 
 bootstrap();

@@ -49,7 +49,7 @@ describe("API (e2e)", () => {
     it("an unknown receipt redirects to the error page without a cookie", async () => {
         const res = await request(app.getHttpServer()).get("/r/unknown-token").expect(302);
 
-        expect(res.headers.location).toBe("http://localhost:5173/scan-error?reason=not_found");
+        expect(res.headers.location).toBe("/scan-error?reason=not_found");
         expect(res.headers["set-cookie"]).toBeUndefined();
     });
 
@@ -58,12 +58,12 @@ describe("API (e2e)", () => {
         const created = await request(server).post("/staff/orders").send({ branchId: 1, products: [] }).expect(201);
 
         expect(created.body.claimTokenHash).toBeUndefined();
-        expect(created.body.receiptUrl).toMatch(/^http:\/\/localhost:5173\/api\/r\/[\w-]{22}$/);
+        expect(created.body.receiptUrl).toMatch(/^http:\/\/localhost:5000\/api\/r\/[\w-]{22}$/);
 
         const token = created.body.receiptUrl.split("/").pop();
         const claim = await request(server).get(`/r/${token}`).expect(302);
 
-        expect(claim.headers.location).toBe("http://localhost:5173/order");
+        expect(claim.headers.location).toBe("/order");
         const cookie: string = claim.headers["set-cookie"][0];
         expect(cookie).toMatch(/^eq_session=/);
         expect(cookie).toMatch(/HttpOnly/);

@@ -5,7 +5,7 @@ import { ConfigService } from "@nestjs/config";
 import { QrCodeService } from "./qr-code.service";
 import { Order } from "../../shared";
 import { issueClaimToken } from "../../shared/utils/claim-token";
-import { buildReceiptUrl, resolveClientAppUrl } from "src/config/client-app-url";
+import { buildReceiptUrl, resolveCustomerAppUrl } from "src/config/customer-app-url";
 import QrInfo from "./models/qr-info";
 
 @Injectable()
@@ -36,11 +36,10 @@ export class QrCodeOrderService {
 
         await this.ordersRepository.update({ id }, { claimTokenHash: claimToken.hash });
 
-        const url = buildReceiptUrl(resolveClientAppUrl(this.configService), claimToken.token);
-        const isDev = this.configService.get<boolean>("IS_DEV", false);
+        const url = buildReceiptUrl(resolveCustomerAppUrl(this.configService), claimToken.token);
 
         return {
-            url: isDev ? url : undefined,
+            url,
             qrCode: await this.qrCodeService.generateQrCode(url),
         };
     }

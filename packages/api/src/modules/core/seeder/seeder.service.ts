@@ -6,7 +6,7 @@ import { WINSTON_MODULE_PROVIDER } from "nest-winston";
 import { Logger } from "winston";
 import { ConfigService } from "@nestjs/config";
 import { hashClaimToken } from "src/modules/shared/utils/claim-token";
-import { buildReceiptUrl, resolveClientAppUrl } from "src/config/client-app-url";
+import { buildReceiptUrl, resolveCustomerAppUrl } from "src/config/customer-app-url";
 
 // Fixed receipt tokens for seeded orders, so dev links survive restarts.
 export const DEV_CLAIM_TOKENS = ["dev-order-1", "dev-order-2", "dev-order-3"];
@@ -122,7 +122,7 @@ export class SeederService {
 
         await this.orderRepository.save(orders);
 
-        const appUrl = resolveClientAppUrl(this.configService);
+        const appUrl = resolveCustomerAppUrl(this.configService);
 
         for (const [index, token] of DEV_CLAIM_TOKENS.entries()) {
             this.logger.info(`Receipt link for seeded order ${orders[index].id}: ${buildReceiptUrl(appUrl, token)}`);

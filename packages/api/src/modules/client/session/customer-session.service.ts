@@ -4,7 +4,7 @@ import { InjectRepository } from "@nestjs/typeorm";
 import { Repository } from "typeorm";
 import { Order } from "src/modules/shared";
 import { hashClaimToken } from "src/modules/shared/utils/claim-token";
-import { resolveClientAppUrl } from "src/config/client-app-url";
+import { resolveCustomerAppUrl } from "src/config/customer-app-url";
 import { CustomerSession } from "./customer-session.types";
 
 export type SessionResolution =
@@ -61,12 +61,8 @@ export class CustomerSessionService {
         return now.getTime() < new Date(closedAt).getTime() + graceMs;
     }
 
-    get clientAppUrl(): string {
-        return resolveClientAppUrl(this.configService);
-    }
-
     /** `Secure` cookies only reach https origins; plain-http LAN testing must work too. */
     get useSecureCookie(): boolean {
-        return this.clientAppUrl.startsWith("https://");
+        return resolveCustomerAppUrl(this.configService).startsWith("https://");
     }
 }
