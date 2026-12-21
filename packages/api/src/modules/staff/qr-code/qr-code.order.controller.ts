@@ -5,9 +5,10 @@ import { QrCodeOrderService } from "./qr-code.order.service";
 export class QrCodeOrderController {
     constructor(private readonly qrCodeOrderService: QrCodeOrderService) {}
 
+    // Issues a new receipt token on every call — the previously printed QR stops working.
     @Get("")
     async getQrCode(@Query("orderId", ParseIntPipe) orderId: number) {
-        const qrInfo = await this.qrCodeOrderService.generateQrCode(orderId);
+        const qrInfo = await this.qrCodeOrderService.reissueReceiptQr(orderId);
 
         return `
             <div>

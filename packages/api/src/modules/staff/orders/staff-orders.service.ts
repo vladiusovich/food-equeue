@@ -1,4 +1,5 @@
 import { Inject, Injectable } from "@nestjs/common";
+import { ConfigService } from "@nestjs/config";
 import { InjectRepository } from "@nestjs/typeorm";
 import { In, Repository } from "typeorm";
 import { WINSTON_MODULE_PROVIDER } from "nest-winston";
@@ -8,7 +9,10 @@ import CreateOrderRequest from "./models/requests/create-order.request";
 import { Order, Customer, Product, Branch } from "src/modules/shared";
 import UpdateOrderRequest from "./models/requests/update-order.request";
 import FindOrderRequest from "./models/requests/find-order.request";
-import { formatPlainText, generateHash } from "./utility/hash.generator";
+import { issueClaimToken } from "src/modules/shared/utils/claim-token";
+import { buildReceiptUrl, resolveClientAppUrl } from "src/config/client-app-url";
+
+export type CreatedOrder = Order & { receiptUrl: string };
 
 @Injectable()
 export class OrdersStaffService {
@@ -24,6 +28,9 @@ export class OrdersStaffService {
 
         @InjectRepository(Product)
         private productsRepository: Repository<Product>,
+
+        @Inject(ConfigService)
+        private readonly configService: ConfigService,
 
         @Inject(WINSTON_MODULE_PROVIDER)
         private readonly logger: Logger,
@@ -43,7 +50,7 @@ export class OrdersStaffService {
         return orders ?? [];
     }
 
-    async create (request: CreateOrderRequest): Promise<Order> {
+    async create (request: CreateOrderRequest): Promise<CreatedOrder> {
         const newOrder = new Order();
 
         // Set customer if customerId is provided
@@ -55,29 +62,29 @@ export class OrdersStaffService {
             throw new Error(`Branch with id ${request.branchId} not found`);
         }
 
-        // Set order status and products
+        // The raw token leaves the server only in this response (as the receipt link);
+        // the DB keeps its hash.
+        const claimToken = issueClaimToken();
+
         newOrder.status = "pending";
         newOrder.products = await this.productsRepository.findBy({ id: In(request.products) });
         newOrder.branch = branch;
+        newOrder.claimTokenHash = claimToken.hash;
 
-        // Save the new order
         const createdOrder = await this.ordersRepository.save(newOrder);
-
-        const plainText = formatPlainText({
-            id: createdOrder.id,
-            branchId: request.branchId,
-        });
-
-        // Generate hash
-        createdOrder.hash = await generateHash(plainText);
-
-        await this.ordersRepository.save(createdOrder);
 
         this.logger.info(`Order created successfully: ${createdOrder.id}`);
 
-        this.eventEmitter.emit("order.created", { ...newOrder, id: createdOrder.id });
+        // Keep the token hash out of events and responses.
+        const order: Order = { ...createdOrder };
+        delete order.claimTokenHash;
 
-        return createdOrder;
+        this.eventEmitter.emit("order.created", order);
+
+        return {
+            ...order,
+            receiptUrl: buildReceiptUrl(resolveClientAppUrl(this.configService), claimToken.token),
+        } as CreatedOrder;
     }
 
     async update (order: UpdateOrderRequest): Promise<Order> {
@@ -100,6 +107,7 @@ export class OrdersStaffService {
             ...toUpdateOrder,
             status: order.status,
             readyAt: order.status === "ready" ? new Date() : undefined,
+            deliveredAt: order.status === "delivered" ? new Date() : undefined,
         });
 
         this.eventEmitter.emit("order.updated", { ...toUpdateOrder, updatedOrder });

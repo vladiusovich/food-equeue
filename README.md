@@ -6,7 +6,7 @@ Real-time food order queue system. Customers scan a QR code to track their order
 
 | Layer | Technology |
 |---|---|
-| API | NestJS 10, TypeORM, PostgreSQL 16, Socket.io, Passport JWT, `@nestjs/event-emitter`, `@nestjs/schedule`, winston, qrcode, Joi (env validation) |
+| API | NestJS 10, TypeORM, PostgreSQL 16, Socket.io, `@nestjs/event-emitter`, `@nestjs/schedule`, winston, qrcode, Joi (env validation) |
 | Web | SvelteKit 2 (Svelte 5 runes, `adapter-static` — client-rendered SPA), Tailwind CSS 4, Skeleton UI, Lucide icons, Axios + `axios-cache-interceptor`, socket.io-client |
 | Monorepo | npm workspaces |
 | Local/full-stack run | `docker-compose.yml` (postgres + api + web), `docker-compose.dev.yml` (dev override: hot reload + debugger) |
@@ -26,7 +26,7 @@ food-equeue/
 └── .vscode/launch.json      # "Docker: Attach to API" debug config
 ```
 
-The API is organized into `modules/client` (customer-facing, JWT-protected), `modules/staff` (kitchen/counter operations), `modules/core` (branches, order execution-time calculator, dev seeder) and `modules/shared` (TypeORM entities, domain events). See [`packages/api/README.md`](packages/api/README.md) and [`packages/web/README.md`](packages/web/README.md) for per-package details.
+The API is organized into `modules/client` (customer-facing, protected by the receipt session cookie), `modules/staff` (kitchen/counter operations), `modules/core` (branches, order execution-time calculator, dev seeder) and `modules/shared` (TypeORM entities, domain events). See [`packages/api/README.md`](packages/api/README.md) and [`packages/web/README.md`](packages/web/README.md) for per-package details.
 
 > ⚠️ **Security status:** the `/staff/*` endpoints and the `/admin` WebSocket namespace have **no authentication**, and both gateways allow CORS from any origin. Don't expose the API publicly until staff auth is in place (see [`docs/ARCHITECTURE-ANALYSIS.md`](docs/ARCHITECTURE-ANALYSIS.md)). Also, TypeORM runs with `synchronize: true` and there are no migrations — schema changes are applied automatically on startup and can drop data.
 
@@ -41,7 +41,7 @@ The API is organized into `modules/client` (customer-facing, JWT-protected), `mo
 ### Option A — run the full stack with Docker Compose (recommended for a quick start)
 
 ```bash
-cp .env.example .env   # fill in real values (DB credentials, JWT secret, etc.)
+cp .env.example .env   # fill in real values (DB credentials, app URL, etc.)
 docker compose up --build
 ```
 
@@ -93,7 +93,7 @@ How it works / notes:
 - Images are built from the `dev` stage of each Dockerfile (dependencies only, no build); sources are bind-mounted, `node_modules` lives in an anonymous volume so the container keeps its own Linux install. `dev-build` passes `-V` so a rebuilt image gets fresh `node_modules`.
 - File watching uses polling (`packages/api/tsconfig.dev.json`, `CHOKIDAR_USEPOLLING` in `packages/web/vite.config.ts`) — Docker Desktop bind mounts on Windows don't forward file-change events.
 - The dev stack is a separate compose project (`food-equeue-dev`) with its own database, so it never touches prod data. Both stacks publish ports 3000 and 5432 — stop one before starting the other.
-- `PUBLIC_*` variables are read at runtime by `vite dev`, so in dev they don't require a rebuild. `CLIENT_APP_URL` defaults to `http://localhost:5173/authorize` (override with `DEV_CLIENT_APP_URL`), so QR codes point at the dev server.
+- `PUBLIC_*` variables are read at runtime by `vite dev`, so in dev they don't require a rebuild. `CLIENT_APP_URL` defaults to `http://localhost:5173` (override with `DEV_CLIENT_APP_URL`), so QR codes point at the dev server.
 - The debugger attaches after startup: breakpoints in `main.ts` or the seeder won't hit. It re-attaches automatically after each watch restart.
 - Reset the dev database: `docker-run.cmd dev-down`, then `docker volume rm food-equeue-dev_postgres_data`.
 
@@ -115,10 +115,9 @@ Configure environment:
 | `PORT` | API port (default `3000`) |
 | `IS_DEV` | Dev mode: runs the DB seeder on startup and returns the plain URL alongside QR codes |
 | `IS_LOCAL_NETWORK_DEPLOY` | Together with `IS_DEV=true`, QR codes point to `CLIENT_APP_LOCAL_NETWORK_URL` (testing from a phone on the LAN) |
-| `CLIENT_APP_URL` | Web client's authorize page, e.g. `http://localhost:5173/authorize` — QR codes link to `<url>?hash=...` |
-| `CLIENT_APP_LOCAL_NETWORK_URL` | LAN URL of the web client |
-| `JWT_SECRET` | Secret for customer access tokens |
-| `JWT_EXPIRES_IN` | Access token TTL (e.g. `3600s`) |
+| `CLIENT_APP_URL` | Public base URL of the web app, no path, e.g. `http://localhost:5173`. Receipt QR codes link to `<url>/api/r/<token>`, so the web server must proxy `/api` to the API |
+| `CLIENT_APP_LOCAL_NETWORK_URL` | LAN base URL of the web app |
+| `CUSTOMER_SESSION_GRACE_HOURS` | Optional (default `3`): how long a delivered/cancelled order stays visible to the customer |
 | `DB_HOST` / `DB_PORT` / `DB_USER` / `DB_PASSWORD` / `DB_NAME` | PostgreSQL connection |
 
 Run:
@@ -144,19 +143,29 @@ Package-specific scripts (build, lint, test) live in `packages/api/package.json`
 
 | Area | Endpoints |
 |---|---|
-| Staff — Orders | `GET/POST/PUT /staff/orders` |
+| Staff — Orders | `GET/POST/PUT /staff/orders` (`POST` returns `receiptUrl` for the receipt QR) |
 | Staff — Products | `GET/POST/PUT/DELETE /staff/products` |
-| Staff — QR Code | `GET /staff/orders/qr-code` |
+| Staff — QR Code | `GET /staff/orders/qr-code?orderId=` — reissues the receipt token (the old QR stops working) |
 | Branches | `GET /branches?id=<id>` |
-| Client — Auth | `POST /customer/auth/identify` |
-| Client — Customer | `POST /customer/order` (JWT) |
-| Client — Orders | `GET /orders`, `GET /orders/customer` (JWT) |
+| Client — Receipt | `GET /r/:token` — receipt QR target: sets the session cookie, `302` to `/order` (or `/scan-error`) |
+| Client — Session | `DELETE /customer/session` — forget the receipt |
+| Client — Customer | `GET /customer/order` (session) |
+| Client — Orders | `GET /orders` (session) |
+
+#### Customer flow (receipt QR)
+
+1. `POST /staff/orders` creates the order with a random claim token; only its sha256 is stored. The response's `receiptUrl` (`<CLIENT_APP_URL>/api/r/<token>`) is printed on the receipt as a QR code.
+2. The customer scans it. `GET /r/:token` finds the order, sets the `eq_session` cookie (`HttpOnly`, `SameSite=Lax`, `Secure` on https) and redirects to `<CLIENT_APP_URL>/order`. Unknown or expired receipts redirect to `/scan-error?reason=not_found|expired`.
+3. The web app calls `GET /customer/order` and opens the `/customers` socket; both identify the order from the cookie only (`401` / `connect_error: unauthorized` without a valid one).
+4. The link is reusable. A delivered/cancelled order stays accessible for `CUSTOMER_SESSION_GRACE_HOURS`, then the receipt and the cookie stop working.
+
+The cookie only reaches the API if the browser sees one origin, so the web server proxies `/api/*` (path prefix stripped) and `/socket.io/*` to the API.
 
 ### WebSockets (Socket.io)
 
 | Namespace | Client → server | Server → client | Notes |
 |---|---|---|---|
-| `/customers` | `customer.user.join` `{ branchId }` — joins room `branch:<id>` | `customer.orders.updated` | Used by the web app |
+| `/customers` | — (the server joins room `branch:<id>` from the session cookie at handshake) | `customer.orders.updated` | Used by the web app; no session → `connect_error` `unauthorized` |
 | `/admin` | `staff.user.join` `{ branchId }` — joins room `branch:<id>` | `staff.orders.updated` | For the future staff app; ⚠️ no auth |
 
 Events are triggered by order created/updated domain events (`@nestjs/event-emitter`).

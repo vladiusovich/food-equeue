@@ -3,12 +3,11 @@ import { TypeOrmModule } from "@nestjs/typeorm";
 import { Order } from "src/modules/shared";
 import { CustomerOrderService } from "./customer.order.service";
 import { CustomerController } from "./customer.controller";
-import { AccessTokenGuard } from "../auth/guards/accessToken.guard";
-import { CustomerAuthModule } from "../auth/customer-auth.module";
+import { CustomerSessionModule } from "../session/customer-session.module";
 
 @Module({
-    imports: [TypeOrmModule.forFeature([Order]), CustomerAuthModule],
+    imports: [TypeOrmModule.forFeature([Order]), CustomerSessionModule],
     controllers: [CustomerController],
-    providers: [CustomerOrderService, AccessTokenGuard],
+    providers: [CustomerOrderService],
 })
 export class CustomersModule {}

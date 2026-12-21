@@ -2,7 +2,9 @@ import { Test, TestingModule } from "@nestjs/testing";
 import { getRepositoryToken } from "@nestjs/typeorm";
 import { WINSTON_MODULE_PROVIDER } from "nest-winston";
 import { Order, Customer, Product, Branch } from "src/modules/shared";
-import { SeederService } from "./seeder.service";
+import { ConfigService } from "@nestjs/config";
+import { hashClaimToken } from "src/modules/shared/utils/claim-token";
+import { DEV_CLAIM_TOKENS, SeederService } from "./seeder.service";
 
 describe("SeederService", () => {
     let service: SeederService;
@@ -23,6 +25,7 @@ describe("SeederService", () => {
                 { provide: getRepositoryToken(Product), useValue: repos.product },
                 { provide: getRepositoryToken(Customer), useValue: repos.customer },
                 { provide: getRepositoryToken(Order), useValue: repos.order },
+                { provide: ConfigService, useValue: { get: (key: string) => (key === "CLIENT_APP_URL" ? "http://app.test" : undefined) } },
                 { provide: WINSTON_MODULE_PROVIDER, useValue: { info: jest.fn() } },
             ],
         }).compile();
@@ -41,13 +44,10 @@ describe("SeederService", () => {
         expect(calls).toEqual(["branch", "product", "customer", "order"]);
     });
 
-    it("seeds orders with hashes (used by QR codes)", async () => {
+    it("seeds orders with the hashes of the fixed dev receipt tokens", async () => {
         await service.seed();
 
         const orders = repos.order.save.mock.calls[0][0] as Order[];
-        expect(orders.length).toBeGreaterThan(0);
-        for (const order of orders) {
-            expect(order.hash).toBeTruthy();
-        }
+        expect(orders.map((order) => order.claimTokenHash)).toEqual(DEV_CLAIM_TOKENS.map(hashClaimToken));
     });
 });

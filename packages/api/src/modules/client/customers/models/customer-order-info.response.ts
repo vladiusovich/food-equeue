@@ -1,12 +1,14 @@
+import { StatusType } from "src/modules/shared";
+
 interface CustomerOrderInfoResponse {
     orderId: number;
     branchId: number;
-    status: string;
-}
-
-export interface IdentifyCustomerOrderResponse {
-    access_token: string;
-    // refresh_token: string;
+    status: StatusType;
+    products: string[];
+    customer: string | null;
+    createdAt: Date;
+    readyAt: Date | null;
+    deliveredAt: Date | null;
 }
 
 export default CustomerOrderInfoResponse;

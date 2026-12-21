@@ -4,6 +4,12 @@ import { InjectRepository } from "@nestjs/typeorm";
 import { Repository } from "typeorm";
 import { WINSTON_MODULE_PROVIDER } from "nest-winston";
 import { Logger } from "winston";
+import { ConfigService } from "@nestjs/config";
+import { hashClaimToken } from "src/modules/shared/utils/claim-token";
+import { buildReceiptUrl, resolveClientAppUrl } from "src/config/client-app-url";
+
+// Fixed receipt tokens for seeded orders, so dev links survive restarts.
+export const DEV_CLAIM_TOKENS = ["dev-order-1", "dev-order-2", "dev-order-3"];
 
 const products = [
     { id: 1, name: "Item 1", price: 10 },
@@ -49,6 +55,9 @@ export class SeederService {
         @InjectRepository(Branch)
         private readonly branchRepository: Repository<Branch>,
 
+        @Inject(ConfigService)
+        private readonly configService: ConfigService,
+
         @Inject(WINSTON_MODULE_PROVIDER)
         private readonly logger: Logger,
     ) {}
@@ -89,7 +98,7 @@ export class SeederService {
                 createdAt: new Date("2024-07-03T15:10:32.554Z"),
                 updatedAt: new Date(),
                 branch: branches[0],
-                hash: "hash1",
+                claimTokenHash: hashClaimToken(DEV_CLAIM_TOKENS[0]),
             },
             {
                 id: 2,
@@ -98,7 +107,7 @@ export class SeederService {
                 createdAt: new Date("2024-07-03T15:21:12.554Z"),
                 updatedAt: new Date(),
                 branch: branches[0],
-                hash: "hash2",
+                claimTokenHash: hashClaimToken(DEV_CLAIM_TOKENS[1]),
             },
             {
                 id: 3,
@@ -107,11 +116,17 @@ export class SeederService {
                 createdAt: new Date("2024-07-03T15:19:32.554Z"),
                 updatedAt: new Date(),
                 branch: branches[0],
-                hash: "hash3",
+                claimTokenHash: hashClaimToken(DEV_CLAIM_TOKENS[2]),
             },
         ];
 
         await this.orderRepository.save(orders);
+
+        const appUrl = resolveClientAppUrl(this.configService);
+
+        for (const [index, token] of DEV_CLAIM_TOKENS.entries()) {
+            this.logger.info(`Receipt link for seeded order ${orders[index].id}: ${buildReceiptUrl(appUrl, token)}`);
+        }
     }
 
     async seedBranches() {

@@ -14,14 +14,14 @@ src/
 ├── middlewares/
 └── modules/
     ├── client/              # customer-facing
-    │   ├── auth/            # POST /customer/auth/identify — order hash → JWT
-    │   ├── customers/       # POST /customer/order (JWT)
-    │   ├── orders/          # GET /orders, /orders/customer (JWT)
-    │   └── notifications/   # Socket.io namespace /customers
+    │   ├── session/         # GET /r/:token — receipt QR → session cookie; guard for customer routes
+    │   ├── customers/       # GET /customer/order (session)
+    │   ├── orders/          # GET /orders (session)
+    │   └── notifications/   # Socket.io namespace /customers (session checked at handshake)
     ├── staff/               # kitchen/counter — ⚠️ no auth guards yet
     │   ├── orders/          # /staff/orders
     │   ├── products/        # /staff/products
-    │   ├── qr-code/         # GET /staff/orders/qr-code — QR for an order
+    │   ├── qr-code/         # GET /staff/orders/qr-code — reissues the receipt QR of an order
     │   └── notifications/   # Socket.io namespace /admin
     ├── core/
     │   ├── branches/        # GET /branches

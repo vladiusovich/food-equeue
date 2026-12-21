@@ -1,13 +1,12 @@
 import { Test, TestingModule } from "@nestjs/testing";
-import { WINSTON_MODULE_PROVIDER } from "nest-winston";
 import { OrdersController } from "./orders.controller";
 import { OrdersService } from "./orders.service";
+import { CustomerSessionService } from "../session/customer-session.service";
 
 describe("OrdersController", () => {
     let controller: OrdersController;
     const ordersService = {
         getOrdersStatus: jest.fn(),
-        getCustomerOrderStatus: jest.fn(),
     };
 
     beforeEach(async () => {
@@ -17,7 +16,8 @@ describe("OrdersController", () => {
             controllers: [OrdersController],
             providers: [
                 { provide: OrdersService, useValue: ordersService },
-                { provide: WINSTON_MODULE_PROVIDER, useValue: { info: jest.fn(), error: jest.fn() } },
+                // required by CustomerSessionGuard
+                { provide: CustomerSessionService, useValue: { resolve: jest.fn() } },
             ],
         }).compile();
 
@@ -25,16 +25,9 @@ describe("OrdersController", () => {
     });
 
     it("returns the orders status from the service", async () => {
-        const status = { pending: [], inProgress: [], ready: [] };
+        const status = { inProgress: [], ready: [] };
         ordersService.getOrdersStatus.mockResolvedValue(status);
 
         await expect(controller.getOrdersStatus()).resolves.toBe(status);
-    });
-
-    it("passes the customer id to the service", async () => {
-        ordersService.getCustomerOrderStatus.mockResolvedValue(null);
-
-        await expect(controller.getCustomerOrderStatus(42)).resolves.toBeNull();
-        expect(ordersService.getCustomerOrderStatus).toHaveBeenCalledWith(42);
     });
 });

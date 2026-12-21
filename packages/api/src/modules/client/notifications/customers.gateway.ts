@@ -1,44 +1,68 @@
 import {
-    ConnectedSocket,
-    MessageBody,
     OnGatewayConnection,
     OnGatewayDisconnect,
-    SubscribeMessage,
+    OnGatewayInit,
     WebSocketGateway,
     WebSocketServer,
 } from "@nestjs/websockets";
-import { Server, Socket } from "socket.io";
+import { Namespace, Socket } from "socket.io";
 import { WINSTON_MODULE_PROVIDER } from "nest-winston";
 import { Logger } from "winston";
 import { Inject } from "@nestjs/common";
 import { createRoute } from "./utils/rooms.routing";
-import { ROOMS, CUSTOMER_EVENTS } from "./constants";
+import { ROOMS } from "./constants";
+import { CustomerSessionService } from "../session/customer-session.service";
+import { CustomerSession } from "../session/customer-session.types";
+import { SESSION_COOKIE, readCookie } from "../session/session.cookie";
 
-@WebSocketGateway({
-    cors: { origin: "*" },
-    namespace: "customers",
-})
-export class CustomersGateway implements OnGatewayConnection, OnGatewayDisconnect {
+type CustomerSocket = Socket & { data: { session?: CustomerSession } };
+
+// No CORS: the web app reaches socket.io through its own origin (reverse proxy), which is
+// also what makes the browser send the session cookie with the handshake.
+@WebSocketGateway({ namespace: "customers" })
+export class CustomersGateway implements OnGatewayInit, OnGatewayConnection, OnGatewayDisconnect {
     @WebSocketServer()
-    server!: Server;
+    server!: Namespace;
 
     constructor(
         @Inject(WINSTON_MODULE_PROVIDER)
         private readonly logger: Logger,
+        private readonly sessionService: CustomerSessionService,
     ) {}
 
-    handleConnection(client: Socket): void {
-        this.logger.info(`Client connected: ${client.id}`);
+    /**
+     * Rejects handshakes without a valid session. The client sees `connect_error` with
+     * the message `unauthorized` and should ask the customer to scan the receipt again.
+     */
+    afterInit(namespace: Namespace): void {
+        namespace.use(async (socket: CustomerSocket, next) => {
+            try {
+                const token = readCookie(socket.handshake.headers.cookie, SESSION_COOKIE);
+                const resolution = await this.sessionService.resolve(token);
+
+                if (resolution.state !== "active") {
+                    next(new Error("unauthorized"));
+                    return;
+                }
+
+                socket.data.session = resolution.session;
+                next();
+            } catch (error) {
+                this.logger.error(`Customer socket auth failed: ${error}`);
+                next(new Error("unauthorized"));
+            }
+        });
+    }
+
+    /** Rooms come from the session; the client cannot choose them. */
+    handleConnection(client: CustomerSocket): void {
+        const session = client.data.session!;
+
+        client.join(createRoute([ROOMS.BRANCH, session.branchId]));
+        this.logger.info(`Customer ${client.id} (order ${session.orderId}) joined branch ${session.branchId}`);
     }
 
     handleDisconnect(client: Socket): void {
-        this.logger.info(`Client disconnected: ${client.id}`);
-    }
-
-    @SubscribeMessage(CUSTOMER_EVENTS.USER_JOIN)
-    handleJoin(@MessageBody() data: { branchId: string }, @ConnectedSocket() client: Socket): string {
-        this.logger.info(`Client try to join: ${client.id}`);
-        client.join(createRoute([ROOMS.BRANCH, data.branchId]));
-        return "ok";
+        this.logger.info(`Customer disconnected: ${client.id}`);
     }
 }

@@ -28,7 +28,7 @@ Context (at the time): the customer queue client app already exists; a staff cli
 
 What's already been done (`modules/client` vs `modules/staff`) is the right first step, but it's not enough. Still needed:
 
-- **A dedicated auth boundary for staff**: its own JWT audience/secret, its own guards, most likely username/password + roles (cashier/cook/manager/branch owner) rather than the hash-based identify flow used for customers. Don't reuse the `customer-auth` infrastructure for staff, even partially.
+- **A dedicated auth boundary for staff**: its own JWT audience/secret, its own guards, most likely username/password + roles (cashier/cook/manager/branch owner) rather than the receipt-session flow used for customers. Don't reuse the `customer-auth` infrastructure for staff, even partially.
 - **Dedicated route prefixes** — `/staff/*` already exists de facto; it's worth formalizing `/api/client/*` and `/api/staff/*` at the reverse-proxy/versioning level so traffic can be filtered/rate-limited by prefix later without refactoring.
 - **Dedicated rate-limit/CORS policies** — both gateways currently use `origin: "*"`, which is especially risky for staff since that API can create/modify orders.
 

@@ -1,10 +1,11 @@
 import { Inject, Injectable, NotFoundException } from "@nestjs/common";
-import { QrCodeService } from "./qr-code.service";
-import { Order } from "../../shared";
 import { InjectRepository } from "@nestjs/typeorm";
 import { Repository } from "typeorm";
-import { generateUrl } from "./utility/url.generator";
 import { ConfigService } from "@nestjs/config";
+import { QrCodeService } from "./qr-code.service";
+import { Order } from "../../shared";
+import { issueClaimToken } from "../../shared/utils/claim-token";
+import { buildReceiptUrl, resolveClientAppUrl } from "src/config/client-app-url";
 import QrInfo from "./models/qr-info";
 
 @Injectable()
@@ -18,42 +19,29 @@ export class QrCodeOrderService {
         private ordersRepository: Repository<Order>,
     ) {}
 
-    async generateQrCode(id: number): Promise<QrInfo> {
-        const order = await this.ordersRepository.findOne({
-            where: { id },
-        });
+    /**
+     * (Re)prints the receipt QR of an order. Only the token's hash is stored, so the
+     * original link can't be rebuilt: a new token is issued and the previous receipt
+     * link stops working. Browsers that already scanned it keep their session until
+     * it expires, then have to scan the new receipt.
+     */
+    async reissueReceiptQr(id: number): Promise<QrInfo> {
+        const exists = await this.ordersRepository.existsBy({ id });
 
-        if (!order) {
+        if (!exists) {
             throw new NotFoundException(`Order with ID ${id} not found`);
-        } else if (!order?.hash) {
-            throw new NotFoundException(`Order hash for order ${id} not found`);
         }
 
-        const url = generateUrl(this.getClientAppAddress(), order.hash);
+        const claimToken = issueClaimToken();
 
+        await this.ordersRepository.update({ id }, { claimTokenHash: claimToken.hash });
+
+        const url = buildReceiptUrl(resolveClientAppUrl(this.configService), claimToken.token);
         const isDev = this.configService.get<boolean>("IS_DEV", false);
 
         return {
             url: isDev ? url : undefined,
             qrCode: await this.qrCodeService.generateQrCode(url),
         };
-    }
-
-    // TODO: dynaic host resolver
-    private getClientAppAddress(): string {
-        const isDev = this.configService.get<boolean>("IS_DEV", false);
-        const isLocalDeploy = this.configService.get<boolean>("IS_LOCAL_NETWORK_DEPLOY", false);
-
-        if (isDev && isLocalDeploy) {
-            return this.configService.get<string>("CLIENT_APP_LOCAL_NETWORK_URL")!;
-        }
-
-        const clientUrl = this.configService.get<string>("CLIENT_APP_URL");
-
-        if (!clientUrl) {
-            throw new Error("CLIENT_APP_URL is not defined.");
-        }
-
-        return clientUrl;
     }
 }

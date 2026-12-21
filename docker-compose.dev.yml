@@ -24,7 +24,7 @@ services:
         environment:
             IS_DEV: ${IS_DEV:-true}
             # QR codes must point at the vite dev server, not the prod nginx port
-            CLIENT_APP_URL: ${DEV_CLIENT_APP_URL:-http://localhost:5173/authorize}
+            CLIENT_APP_URL: ${DEV_CLIENT_APP_URL:-http://localhost:5173}
         # Start command is the Dockerfile's dev CMD: nest --watch with
         # tsconfig.dev.json (polling — Docker Desktop bind mounts don't forward
         # inotify events from the Windows host) and the debugger on 9229.

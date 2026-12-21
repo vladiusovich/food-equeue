@@ -36,8 +36,9 @@ export class Order {
     @Column({ nullable: true })
     deliveredAt?: Date;
 
-    @Column({ nullable: true })
-    hash?: string;
+    // sha256 of the receipt claim token (see shared/utils/claim-token.ts); never returned by default
+    @Column({ type: "varchar", length: 64, nullable: true, unique: true, select: false })
+    claimTokenHash?: string | null;
 
     @ManyToMany(() => Product, { cascade: true })
     @JoinTable()
