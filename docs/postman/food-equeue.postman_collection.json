@@ -1,0 +1,1149 @@
+{
+    "info": {
+        "_postman_id": "86ff2deb-0652-5d05-b858-8be27715667c",
+        "name": "Food eQueue",
+        "description": "Food eQueue API after the receipt-session change (December 2026).\n\n**Base URL.** `{{baseUrl}}` points at the API *through the web app's proxy* — the same way the browser reaches it: `http://localhost:5000/api` for the Docker stacks (dev and prod), `http://localhost:5173/api` for a native `vite dev`. The API port (3000) works too, without the `/api` prefix.\n\n**Customer auth.** A receipt QR links to `/api/r/<claim token>`; the API sets the HttpOnly cookie `eq_session` (its value is the claim token) and redirects to `/order`. Customer requests here send `Cookie: eq_session={{claimToken}}` explicitly; Postman's cookie jar is disabled per request so runs are reproducible.\n\n**Start with** folder *1. Receipt flow* in the Collection Runner — it creates an order and saves `orderId` / `claimToken` for the rest.\n\n**Not included:** the Socket.IO namespaces (`/customers` — authenticated by the same cookie at handshake, emits `customer.orders.updated`; `/admin` — `staff.user.join` `{ branchId }`, emits `staff.orders.updated`). Postman's Socket.IO requests can't be stored in this collection format.\n\n⚠️ Staff endpoints have no authentication yet.",
+        "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+    },
+    "item": [
+        {
+            "name": "1. Receipt flow",
+            "description": "The customer journey end to end. Run this folder with the Collection Runner (in order): the kitchen creates an order, the customer scans the receipt, sees the order, the order goes ready → delivered, the customer forgets the receipt.\n\nNeeds branch `{{branchId}}` to exist (demo data: `SEED_DEMO_DATA=true`, always on in the Docker dev stack).",
+            "item": [
+                {
+                    "name": "Create order (kitchen)",
+                    "request": {
+                        "method": "POST",
+                        "header": [
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json"
+                            }
+                        ],
+                        "url": {
+                            "raw": "{{baseUrl}}/staff/orders",
+                            "host": [
+                                "{{baseUrl}}"
+                            ],
+                            "path": [
+                                "staff",
+                                "orders"
+                            ]
+                        },
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\n    \"branchId\": {{branchId}},\n    \"products\": [\n        1,\n        2\n    ]\n}",
+                            "options": {
+                                "raw": {
+                                    "language": "json"
+                                }
+                            }
+                        },
+                        "description": "Creates an order and returns `receiptUrl` — the link printed on the receipt as a QR code. Saves `orderId`, `receiptUrl` and `claimToken` to collection variables. Product ids 1 and 2 exist in the demo data; unknown ids are ignored."
+                    },
+                    "protocolProfileBehavior": {
+                        "disableCookies": true
+                    },
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('201 Created', () => pm.response.to.have.status(201));",
+                                    "const order = pm.response.json();",
+                                    "pm.test('has a receipt link', () => pm.expect(order.receiptUrl).to.match(/\\/api\\/r\\/[\\w-]{22}$/));",
+                                    "pm.test('token hash is not exposed', () => pm.expect(order).to.not.have.property('claimTokenHash'));",
+                                    "pm.collectionVariables.set('orderId', order.id);",
+                                    "pm.collectionVariables.set('receiptUrl', order.receiptUrl);",
+                                    "pm.collectionVariables.set('claimToken', order.receiptUrl.split('/').pop());"
+                                ]
+                            }
+                        }
+                    ]
+                },
+                {
+                    "name": "Scan receipt",
+                    "request": {
+                        "method": "GET",
+                        "header": [],
+                        "url": {
+                            "raw": "{{baseUrl}}/r/{{claimToken}}",
+                            "host": [
+                                "{{baseUrl}}"
+                            ],
+                            "path": [
+                                "r",
+                                "{{claimToken}}"
+                            ]
+                        },
+                        "description": "What the phone does when the QR is scanned: the API sets the `eq_session` cookie and redirects to the web app's `/order` (relative). Redirects are not followed here so the response can be checked. The cookie value is the claim token itself, which is why the next requests send `Cookie: eq_session={{claimToken}}`."
+                    },
+                    "protocolProfileBehavior": {
+                        "disableCookies": true,
+                        "followRedirects": false
+                    },
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('302 redirect'.trim(), () => pm.response.to.have.status(302));",
+                                    "pm.test('redirects to /order', () => pm.expect(pm.response.headers.get('Location')).to.eql('/order'));",
+                                    "const cookie = pm.response.headers.get('Set-Cookie') || '';",
+                                    "pm.test('sets the HttpOnly session cookie', () => {",
+                                    "    pm.expect(cookie).to.include('eq_session=');",
+                                    "    pm.expect(cookie).to.include('HttpOnly');",
+                                    "    pm.expect(cookie).to.include('SameSite=Lax');",
+                                    "});"
+                                ]
+                            }
+                        }
+                    ]
+                },
+                {
+                    "name": "My order",
+                    "request": {
+                        "method": "GET",
+                        "header": [
+                            {
+                                "key": "Cookie",
+                                "value": "eq_session={{claimToken}}",
+                                "description": "The session cookie. Postman's cookie jar is disabled for this request, so the session is explicit and the runs are reproducible."
+                            }
+                        ],
+                        "url": {
+                            "raw": "{{baseUrl}}/customer/order",
+                            "host": [
+                                "{{baseUrl}}"
+                            ],
+                            "path": [
+                                "customer",
+                                "order"
+                            ]
+                        },
+                        "description": "The order of the scanned receipt. The API takes the order from the session cookie only — there are no parameters."
+                    },
+                    "protocolProfileBehavior": {
+                        "disableCookies": true
+                    },
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('200 '.trim(), () => pm.response.to.have.status(200));",
+                                    "const order = pm.response.json();",
+                                    "pm.test('it is the scanned order', () => pm.expect(order.orderId).to.eql(Number(pm.collectionVariables.get('orderId'))));",
+                                    "pm.test('status is pending', () => pm.expect(order.status).to.eql('pending'));"
+                                ]
+                            }
+                        }
+                    ]
+                },
+                {
+                    "name": "Queue",
+                    "request": {
+                        "method": "GET",
+                        "header": [
+                            {
+                                "key": "Cookie",
+                                "value": "eq_session={{claimToken}}",
+                                "description": "The session cookie. Postman's cookie jar is disabled for this request, so the session is explicit and the runs are reproducible."
+                            }
+                        ],
+                        "url": {
+                            "raw": "{{baseUrl}}/orders",
+                            "host": [
+                                "{{baseUrl}}"
+                            ],
+                            "path": [
+                                "orders"
+                            ]
+                        },
+                        "description": "Order numbers in progress / ready — the queue overview on the customer's screen. Needs a session."
+                    },
+                    "protocolProfileBehavior": {
+                        "disableCookies": true
+                    },
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('200 '.trim(), () => pm.response.to.have.status(200));",
+                                    "const queue = pm.response.json();",
+                                    "pm.test('my order is in progress', () => pm.expect(queue.inProgress).to.include(String(pm.collectionVariables.get('orderId'))));"
+                                ]
+                            }
+                        }
+                    ]
+                },
+                {
+                    "name": "Mark ready (kitchen)",
+                    "request": {
+                        "method": "PUT",
+                        "header": [
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json"
+                            }
+                        ],
+                        "url": {
+                            "raw": "{{baseUrl}}/staff/orders",
+                            "host": [
+                                "{{baseUrl}}"
+                            ],
+                            "path": [
+                                "staff",
+                                "orders"
+                            ]
+                        },
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\n    \"id\": {{orderId}},\n    \"status\": \"ready\"\n}",
+                            "options": {
+                                "raw": {
+                                    "language": "json"
+                                }
+                            }
+                        },
+                        "description": "Customers connected to the `/customers` socket get `customer.orders.updated`."
+                    },
+                    "protocolProfileBehavior": {
+                        "disableCookies": true
+                    },
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('200 '.trim(), () => pm.response.to.have.status(200));"
+                                ]
+                            }
+                        }
+                    ]
+                },
+                {
+                    "name": "My order — ready",
+                    "request": {
+                        "method": "GET",
+                        "header": [
+                            {
+                                "key": "Cookie",
+                                "value": "eq_session={{claimToken}}",
+                                "description": "The session cookie. Postman's cookie jar is disabled for this request, so the session is explicit and the runs are reproducible."
+                            }
+                        ],
+                        "url": {
+                            "raw": "{{baseUrl}}/customer/order",
+                            "host": [
+                                "{{baseUrl}}"
+                            ],
+                            "path": [
+                                "customer",
+                                "order"
+                            ]
+                        }
+                    },
+                    "protocolProfileBehavior": {
+                        "disableCookies": true
+                    },
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('200 '.trim(), () => pm.response.to.have.status(200));",
+                                    "const order = pm.response.json();",
+                                    "pm.test('it is the scanned order', () => pm.expect(order.orderId).to.eql(Number(pm.collectionVariables.get('orderId'))));",
+                                    "pm.test('status is ready', () => pm.expect(order.status).to.eql('ready'));"
+                                ]
+                            }
+                        }
+                    ]
+                },
+                {
+                    "name": "Mark delivered (kitchen)",
+                    "request": {
+                        "method": "PUT",
+                        "header": [
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json"
+                            }
+                        ],
+                        "url": {
+                            "raw": "{{baseUrl}}/staff/orders",
+                            "host": [
+                                "{{baseUrl}}"
+                            ],
+                            "path": [
+                                "staff",
+                                "orders"
+                            ]
+                        },
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\n    \"id\": {{orderId}},\n    \"status\": \"delivered\"\n}",
+                            "options": {
+                                "raw": {
+                                    "language": "json"
+                                }
+                            }
+                        },
+                        "description": "Sets `deliveredAt`. From now on the receipt works for `CUSTOMER_SESSION_GRACE_HOURS` (default 3) more hours."
+                    },
+                    "protocolProfileBehavior": {
+                        "disableCookies": true
+                    },
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('200 '.trim(), () => pm.response.to.have.status(200));"
+                                ]
+                            }
+                        }
+                    ]
+                },
+                {
+                    "name": "My order — delivered (grace period)",
+                    "request": {
+                        "method": "GET",
+                        "header": [
+                            {
+                                "key": "Cookie",
+                                "value": "eq_session={{claimToken}}",
+                                "description": "The session cookie. Postman's cookie jar is disabled for this request, so the session is explicit and the runs are reproducible."
+                            }
+                        ],
+                        "url": {
+                            "raw": "{{baseUrl}}/customer/order",
+                            "host": [
+                                "{{baseUrl}}"
+                            ],
+                            "path": [
+                                "customer",
+                                "order"
+                            ]
+                        },
+                        "description": "Still visible during the grace period, so the customer sees \"delivered\" instead of an error. After it: `401` with `reason: expired`, and the receipt link redirects to `/scan-error?reason=expired`."
+                    },
+                    "protocolProfileBehavior": {
+                        "disableCookies": true
+                    },
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('200 '.trim(), () => pm.response.to.have.status(200));",
+                                    "const order = pm.response.json();",
+                                    "pm.test('it is the scanned order', () => pm.expect(order.orderId).to.eql(Number(pm.collectionVariables.get('orderId'))));",
+                                    "pm.test('status is delivered', () => pm.expect(order.status).to.eql('delivered'));"
+                                ]
+                            }
+                        }
+                    ]
+                },
+                {
+                    "name": "Forget receipt",
+                    "request": {
+                        "method": "DELETE",
+                        "header": [
+                            {
+                                "key": "Cookie",
+                                "value": "eq_session={{claimToken}}",
+                                "description": "The session cookie. Postman's cookie jar is disabled for this request, so the session is explicit and the runs are reproducible."
+                            }
+                        ],
+                        "url": {
+                            "raw": "{{baseUrl}}/customer/session",
+                            "host": [
+                                "{{baseUrl}}"
+                            ],
+                            "path": [
+                                "customer",
+                                "session"
+                            ]
+                        },
+                        "description": "Clears the session cookie in the browser. The receipt itself keeps working: scanning it again starts a new session."
+                    },
+                    "protocolProfileBehavior": {
+                        "disableCookies": true
+                    },
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('204 '.trim(), () => pm.response.to.have.status(204));",
+                                    "pm.test('clears the cookie', () => pm.expect(pm.response.headers.get('Set-Cookie') || '').to.match(/eq_session=;/));"
+                                ]
+                            }
+                        }
+                    ]
+                }
+            ]
+        },
+        {
+            "name": "2. Receipt flow — errors",
+            "description": "What the customer side answers without a valid receipt or session.",
+            "item": [
+                {
+                    "name": "Scan unknown receipt",
+                    "request": {
+                        "method": "GET",
+                        "header": [],
+                        "url": {
+                            "raw": "{{baseUrl}}/r/not-a-real-token",
+                            "host": [
+                                "{{baseUrl}}"
+                            ],
+                            "path": [
+                                "r",
+                                "not-a-real-token"
+                            ]
+                        }
+                    },
+                    "protocolProfileBehavior": {
+                        "disableCookies": true,
+                        "followRedirects": false
+                    },
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('302 redirect'.trim(), () => pm.response.to.have.status(302));",
+                                    "pm.test('redirects to the error page', () => pm.expect(pm.response.headers.get('Location')).to.eql('/scan-error?reason=not_found'));",
+                                    "pm.test('no cookie', () => pm.expect(pm.response.headers.get('Set-Cookie')).to.be.undefined);"
+                                ]
+                            }
+                        }
+                    ]
+                },
+                {
+                    "name": "My order — no session",
+                    "request": {
+                        "method": "GET",
+                        "header": [],
+                        "url": {
+                            "raw": "{{baseUrl}}/customer/order",
+                            "host": [
+                                "{{baseUrl}}"
+                            ],
+                            "path": [
+                                "customer",
+                                "order"
+                            ]
+                        },
+                        "description": "The web app treats this as \"no session\" and shows the start screen."
+                    },
+                    "protocolProfileBehavior": {
+                        "disableCookies": true
+                    },
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('401 '.trim(), () => pm.response.to.have.status(401));",
+                                    "pm.test('reason: not_found', () => pm.expect(pm.response.json().reason).to.eql('not_found'));"
+                                ]
+                            }
+                        }
+                    ]
+                },
+                {
+                    "name": "My order — forged cookie",
+                    "request": {
+                        "method": "GET",
+                        "header": [
+                            {
+                                "key": "Cookie",
+                                "value": "eq_session=forged",
+                                "description": "The session cookie. Postman's cookie jar is disabled for this request, so the session is explicit and the runs are reproducible."
+                            }
+                        ],
+                        "url": {
+                            "raw": "{{baseUrl}}/customer/order",
+                            "host": [
+                                "{{baseUrl}}"
+                            ],
+                            "path": [
+                                "customer",
+                                "order"
+                            ]
+                        }
+                    },
+                    "protocolProfileBehavior": {
+                        "disableCookies": true
+                    },
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('401 '.trim(), () => pm.response.to.have.status(401));"
+                                ]
+                            }
+                        }
+                    ]
+                },
+                {
+                    "name": "Queue — no session",
+                    "request": {
+                        "method": "GET",
+                        "header": [],
+                        "url": {
+                            "raw": "{{baseUrl}}/orders",
+                            "host": [
+                                "{{baseUrl}}"
+                            ],
+                            "path": [
+                                "orders"
+                            ]
+                        }
+                    },
+                    "protocolProfileBehavior": {
+                        "disableCookies": true
+                    },
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('401 '.trim(), () => pm.response.to.have.status(401));"
+                                ]
+                            }
+                        }
+                    ]
+                }
+            ]
+        },
+        {
+            "name": "3. Staff — Orders",
+            "description": "⚠️ No authentication yet: anyone who reaches the API can call these.",
+            "item": [
+                {
+                    "name": "List orders",
+                    "request": {
+                        "method": "GET",
+                        "header": [],
+                        "url": {
+                            "raw": "{{baseUrl}}/staff/orders",
+                            "host": [
+                                "{{baseUrl}}"
+                            ],
+                            "path": [
+                                "staff",
+                                "orders"
+                            ]
+                        },
+                        "description": "All orders with customer and products. `claimTokenHash` is never returned."
+                    },
+                    "protocolProfileBehavior": {
+                        "disableCookies": true
+                    },
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('200 '.trim(), () => pm.response.to.have.status(200));"
+                                ]
+                            }
+                        }
+                    ]
+                },
+                {
+                    "name": "Find order by id",
+                    "request": {
+                        "method": "GET",
+                        "header": [],
+                        "url": {
+                            "raw": "{{baseUrl}}/staff/orders?id={{orderId}}",
+                            "host": [
+                                "{{baseUrl}}"
+                            ],
+                            "path": [
+                                "staff",
+                                "orders"
+                            ],
+                            "query": [
+                                {
+                                    "key": "id",
+                                    "value": "{{orderId}}"
+                                }
+                            ]
+                        }
+                    },
+                    "protocolProfileBehavior": {
+                        "disableCookies": true
+                    },
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('200 '.trim(), () => pm.response.to.have.status(200));"
+                                ]
+                            }
+                        }
+                    ]
+                },
+                {
+                    "name": "Find orders by status",
+                    "request": {
+                        "method": "GET",
+                        "header": [],
+                        "url": {
+                            "raw": "{{baseUrl}}/staff/orders?status=pending",
+                            "host": [
+                                "{{baseUrl}}"
+                            ],
+                            "path": [
+                                "staff",
+                                "orders"
+                            ],
+                            "query": [
+                                {
+                                    "key": "status",
+                                    "value": "pending",
+                                    "description": "pending | inProgress | ready | delivered | cancelled"
+                                }
+                            ]
+                        }
+                    },
+                    "protocolProfileBehavior": {
+                        "disableCookies": true
+                    },
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('200 '.trim(), () => pm.response.to.have.status(200));"
+                                ]
+                            }
+                        }
+                    ]
+                },
+                {
+                    "name": "Create order",
+                    "request": {
+                        "method": "POST",
+                        "header": [
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json"
+                            }
+                        ],
+                        "url": {
+                            "raw": "{{baseUrl}}/staff/orders",
+                            "host": [
+                                "{{baseUrl}}"
+                            ],
+                            "path": [
+                                "staff",
+                                "orders"
+                            ]
+                        },
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\n    \"branchId\": {{branchId}},\n    \"products\": [\n        1,\n        2\n    ],\n    \"customerId\": 1\n}",
+                            "options": {
+                                "raw": {
+                                    "language": "json"
+                                }
+                            }
+                        },
+                        "description": "`customerId` is optional (customer 1 exists in the demo data). Saves `orderId`, `receiptUrl`, `claimToken`. The raw token is only in this response — the DB keeps its sha256."
+                    },
+                    "protocolProfileBehavior": {
+                        "disableCookies": true
+                    },
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('201 Created', () => pm.response.to.have.status(201));",
+                                    "const order = pm.response.json();",
+                                    "pm.test('has a receipt link', () => pm.expect(order.receiptUrl).to.match(/\\/api\\/r\\/[\\w-]{22}$/));",
+                                    "pm.test('token hash is not exposed', () => pm.expect(order).to.not.have.property('claimTokenHash'));",
+                                    "pm.collectionVariables.set('orderId', order.id);",
+                                    "pm.collectionVariables.set('receiptUrl', order.receiptUrl);",
+                                    "pm.collectionVariables.set('claimToken', order.receiptUrl.split('/').pop());"
+                                ]
+                            }
+                        }
+                    ]
+                },
+                {
+                    "name": "Update order status",
+                    "request": {
+                        "method": "PUT",
+                        "header": [
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json"
+                            }
+                        ],
+                        "url": {
+                            "raw": "{{baseUrl}}/staff/orders",
+                            "host": [
+                                "{{baseUrl}}"
+                            ],
+                            "path": [
+                                "staff",
+                                "orders"
+                            ]
+                        },
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\n    \"id\": {{orderId}},\n    \"status\": \"inProgress\"\n}",
+                            "options": {
+                                "raw": {
+                                    "language": "json"
+                                }
+                            }
+                        },
+                        "description": "`status`: `pending` | `inProgress` | `ready` | `delivered` | `cancelled`. `ready` sets `readyAt`, `delivered` sets `deliveredAt`."
+                    },
+                    "protocolProfileBehavior": {
+                        "disableCookies": true
+                    },
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('200 '.trim(), () => pm.response.to.have.status(200));"
+                                ]
+                            }
+                        }
+                    ]
+                },
+                {
+                    "name": "Reissue receipt QR",
+                    "request": {
+                        "method": "GET",
+                        "header": [],
+                        "url": {
+                            "raw": "{{baseUrl}}/staff/orders/qr-code?orderId={{orderId}}",
+                            "host": [
+                                "{{baseUrl}}"
+                            ],
+                            "path": [
+                                "staff",
+                                "orders",
+                                "qr-code"
+                            ],
+                            "query": [
+                                {
+                                    "key": "orderId",
+                                    "value": "{{orderId}}"
+                                }
+                            ]
+                        },
+                        "description": "Returns an HTML snippet with the QR image and the link. Issues a **new** token every call: the previously printed QR stops working. Updates `claimToken`. Open it in a browser to scan the QR from the screen."
+                    },
+                    "protocolProfileBehavior": {
+                        "disableCookies": true
+                    },
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('200 '.trim(), () => pm.response.to.have.status(200));",
+                                    "const match = pm.response.text().match(/\\/api\\/r\\/([\\w-]{22})/);",
+                                    "pm.test('page contains the new receipt link', () => pm.expect(match).to.not.be.null);",
+                                    "if (match) pm.collectionVariables.set('claimToken', match[1]);"
+                                ]
+                            }
+                        }
+                    ]
+                }
+            ]
+        },
+        {
+            "name": "4. Staff — Products",
+            "description": "⚠️ No authentication yet.",
+            "item": [
+                {
+                    "name": "List products",
+                    "request": {
+                        "method": "GET",
+                        "header": [],
+                        "url": {
+                            "raw": "{{baseUrl}}/staff/products",
+                            "host": [
+                                "{{baseUrl}}"
+                            ],
+                            "path": [
+                                "staff",
+                                "products"
+                            ]
+                        }
+                    },
+                    "protocolProfileBehavior": {
+                        "disableCookies": true
+                    },
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('200 '.trim(), () => pm.response.to.have.status(200));"
+                                ]
+                            }
+                        }
+                    ]
+                },
+                {
+                    "name": "Find product",
+                    "request": {
+                        "method": "GET",
+                        "header": [],
+                        "url": {
+                            "raw": "{{baseUrl}}/staff/products?id=1",
+                            "host": [
+                                "{{baseUrl}}"
+                            ],
+                            "path": [
+                                "staff",
+                                "products"
+                            ],
+                            "query": [
+                                {
+                                    "key": "id",
+                                    "value": "1"
+                                }
+                            ]
+                        },
+                        "description": "Filter by `id` and/or `name`."
+                    },
+                    "protocolProfileBehavior": {
+                        "disableCookies": true
+                    },
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('200 '.trim(), () => pm.response.to.have.status(200));"
+                                ]
+                            }
+                        }
+                    ]
+                },
+                {
+                    "name": "Create product",
+                    "request": {
+                        "method": "POST",
+                        "header": [
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json"
+                            }
+                        ],
+                        "url": {
+                            "raw": "{{baseUrl}}/staff/products",
+                            "host": [
+                                "{{baseUrl}}"
+                            ],
+                            "path": [
+                                "staff",
+                                "products"
+                            ]
+                        },
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\n    \"name\": \"Khachapuri\",\n    \"price\": 15.5\n}",
+                            "options": {
+                                "raw": {
+                                    "language": "json"
+                                }
+                            }
+                        },
+                        "description": "Saves `productId`."
+                    },
+                    "protocolProfileBehavior": {
+                        "disableCookies": true
+                    },
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('201 '.trim(), () => pm.response.to.have.status(201));",
+                                    "pm.collectionVariables.set('productId', pm.response.json().id);"
+                                ]
+                            }
+                        }
+                    ]
+                },
+                {
+                    "name": "Update product",
+                    "request": {
+                        "method": "PUT",
+                        "header": [
+                            {
+                                "key": "Content-Type",
+                                "value": "application/json"
+                            }
+                        ],
+                        "url": {
+                            "raw": "{{baseUrl}}/staff/products",
+                            "host": [
+                                "{{baseUrl}}"
+                            ],
+                            "path": [
+                                "staff",
+                                "products"
+                            ]
+                        },
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\n    \"id\": {{productId}},\n    \"name\": \"Khachapuri Adjaruli\",\n    \"price\": 18\n}",
+                            "options": {
+                                "raw": {
+                                    "language": "json"
+                                }
+                            }
+                        }
+                    },
+                    "protocolProfileBehavior": {
+                        "disableCookies": true
+                    },
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('200 '.trim(), () => pm.response.to.have.status(200));"
+                                ]
+                            }
+                        }
+                    ]
+                },
+                {
+                    "name": "Delete product",
+                    "request": {
+                        "method": "DELETE",
+                        "header": [],
+                        "url": {
+                            "raw": "{{baseUrl}}/staff/products?id={{productId}}",
+                            "host": [
+                                "{{baseUrl}}"
+                            ],
+                            "path": [
+                                "staff",
+                                "products"
+                            ],
+                            "query": [
+                                {
+                                    "key": "id",
+                                    "value": "{{productId}}"
+                                }
+                            ]
+                        }
+                    },
+                    "protocolProfileBehavior": {
+                        "disableCookies": true
+                    },
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('200 '.trim(), () => pm.response.to.have.status(200));"
+                                ]
+                            }
+                        }
+                    ]
+                }
+            ]
+        },
+        {
+            "name": "5. Branches",
+            "description": "",
+            "item": [
+                {
+                    "name": "Get branch",
+                    "request": {
+                        "method": "GET",
+                        "header": [],
+                        "url": {
+                            "raw": "{{baseUrl}}/branches?id={{branchId}}",
+                            "host": [
+                                "{{baseUrl}}"
+                            ],
+                            "path": [
+                                "branches"
+                            ],
+                            "query": [
+                                {
+                                    "key": "id",
+                                    "value": "{{branchId}}"
+                                }
+                            ]
+                        },
+                        "description": "Branch name, address and description. `id` is required (`400` without it)."
+                    },
+                    "protocolProfileBehavior": {
+                        "disableCookies": true
+                    },
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('200 '.trim(), () => pm.response.to.have.status(200));"
+                                ]
+                            }
+                        }
+                    ]
+                }
+            ]
+        },
+        {
+            "name": "6. Demo receipts",
+            "description": "Fixed receipt tokens of the demo orders 1–3 (`dev-order-1..3`), seeded with `SEED_DEMO_DATA=true` (always on in the Docker dev stack). Handy to open in a browser too: `http://localhost:5000/api/r/dev-order-1`.",
+            "item": [
+                {
+                    "name": "Scan demo receipt (order 1)",
+                    "request": {
+                        "method": "GET",
+                        "header": [],
+                        "url": {
+                            "raw": "{{baseUrl}}/r/dev-order-1",
+                            "host": [
+                                "{{baseUrl}}"
+                            ],
+                            "path": [
+                                "r",
+                                "dev-order-1"
+                            ]
+                        }
+                    },
+                    "protocolProfileBehavior": {
+                        "disableCookies": true,
+                        "followRedirects": false
+                    },
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('302 redirect'.trim(), () => pm.response.to.have.status(302));",
+                                    "pm.test('redirects to /order', () => pm.expect(pm.response.headers.get('Location')).to.eql('/order'));"
+                                ]
+                            }
+                        }
+                    ]
+                },
+                {
+                    "name": "Demo order 1",
+                    "request": {
+                        "method": "GET",
+                        "header": [
+                            {
+                                "key": "Cookie",
+                                "value": "eq_session=dev-order-1",
+                                "description": "The session cookie. Postman's cookie jar is disabled for this request, so the session is explicit and the runs are reproducible."
+                            }
+                        ],
+                        "url": {
+                            "raw": "{{baseUrl}}/customer/order",
+                            "host": [
+                                "{{baseUrl}}"
+                            ],
+                            "path": [
+                                "customer",
+                                "order"
+                            ]
+                        }
+                    },
+                    "protocolProfileBehavior": {
+                        "disableCookies": true
+                    },
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "type": "text/javascript",
+                                "exec": [
+                                    "pm.test('200 '.trim(), () => pm.response.to.have.status(200));",
+                                    "pm.test('order 1', () => pm.expect(pm.response.json().orderId).to.eql(1));"
+                                ]
+                            }
+                        }
+                    ]
+                }
+            ]
+        }
+    ],
+    "variable": [
+        {
+            "key": "baseUrl",
+            "value": "http://localhost:5000/api",
+            "description": "API through the web app's proxy. Native vite dev: http://localhost:5173/api"
+        },
+        {
+            "key": "branchId",
+            "value": "1",
+            "description": "Branch 1 exists in the demo data"
+        },
+        {
+            "key": "orderId",
+            "value": "",
+            "description": "Set by Create order"
+        },
+        {
+            "key": "claimToken",
+            "value": "",
+            "description": "Receipt token; set by Create order / Reissue receipt QR"
+        },
+        {
+            "key": "receiptUrl",
+            "value": "",
+            "description": "Set by Create order"
+        },
+        {
+            "key": "productId",
+            "value": "",
+            "description": "Set by Create product"
+        }
+    ]
+}

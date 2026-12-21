@@ -179,7 +179,7 @@ The cookie only reaches the API if the browser sees one origin, so the web serve
 
 Events are triggered by order created/updated domain events (`@nestjs/event-emitter`).
 
-A Postman collection is available in the team workspace ("Food eQueue"). It predates the receipt-session change (December 2026): `POST /customer/auth/identify`, `POST /customer/order` and `GET /orders/customer` no longer exist — check it against the table above.
+A Postman collection covering all REST endpoints is in [`docs/postman/food-equeue.postman_collection.json`](docs/postman/food-equeue.postman_collection.json) (Postman → Import). Run folder *1. Receipt flow* in the Collection Runner first: it creates an order, scans its receipt and walks it to "delivered", saving `orderId` / `claimToken` for the other requests. `{{baseUrl}}` defaults to `http://localhost:5000/api` (Docker stacks); use `http://localhost:5173/api` for a native run. The older collection in the team workspace ("Food eQueue") predates the receipt-session change and is out of date.
 
 ## Deployment
 
