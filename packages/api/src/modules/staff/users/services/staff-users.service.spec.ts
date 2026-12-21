@@ -1,7 +1,6 @@
 import { Repository } from "typeorm";
 import { Branch, StaffUser } from "@/shared";
-import { StaffAuthService } from "@/modules/staff/auth/services/staff-auth.service";
-import { StaffPrincipal } from "@/modules/staff/auth/access/staff-principal";
+import { StaffAuthService, StaffPrincipal } from "@/modules/staff/auth";
 import { StaffUsersService } from "./staff-users.service";
 
 describe("StaffUsersService", () => {

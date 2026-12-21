@@ -6,7 +6,7 @@ import { io } from "socket.io-client";
 import { DataSource } from "typeorm";
 import { AppModule } from "@/app.module";
 import { Branch, Order, StaffSession, StaffUser } from "@/shared";
-import { hashPassword } from "@/modules/staff/auth/credentials/password";
+import { hashPassword } from "@/modules/staff/auth";
 import { ExecutionTimeTask } from "@/modules/orders/tasks/execution-time.task";
 import { ExecutionTimeService } from "@/modules/orders/services/execution-time.service";
 import { startOfToday } from "date-fns";

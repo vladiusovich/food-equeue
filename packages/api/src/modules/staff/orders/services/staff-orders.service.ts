@@ -10,7 +10,7 @@ import { Order, Customer, Product, Branch, ORDER_EVENTS, OrderChangedEvent, issu
 import { UpdateOrderDto } from "../dto/update-order.dto";
 import { FindOrdersDto } from "../dto/find-orders.dto";
 import { buildReceiptUrl, resolveCustomerAppUrl } from "@/config/customer-app-url";
-import { canAccessBranch, resolveTargetBranchId, restrictedBranchId, StaffPrincipal } from "@/modules/staff/auth/access/staff-principal";
+import { canAccessBranch, resolveTargetBranchId, restrictedBranchId, StaffPrincipal } from "@/modules/staff/auth";
 
 export type CreatedOrder = Order & { receiptUrl: string };
 

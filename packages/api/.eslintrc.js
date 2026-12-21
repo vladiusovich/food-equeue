@@ -29,6 +29,10 @@ module.exports = {
                     { group: ["../../*"], message: "This leaves the module's folder: import through the @/ alias." },
                     { group: ["src/*"], message: "Use the @/ alias (@/modules/..., @/config/...)." },
                     { group: ["@/shared/*"], message: 'Import from "@/shared" (its index), not from its files.' },
+                    {
+                        group: ["@/modules/staff/auth/*", "../auth/*", "./auth/*"],
+                        message: 'Import from "@/modules/staff/auth" (its index), not from its files.',
+                    },
                 ],
             },
         ],

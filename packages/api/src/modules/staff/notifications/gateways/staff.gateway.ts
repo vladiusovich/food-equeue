@@ -15,10 +15,7 @@ import { Inject } from "@nestjs/common";
 import { OnEvent } from "@nestjs/event-emitter";
 import { STAFF_ACCESS_EVENTS, StaffAccessChangedEvent, readCookie, createRoute } from "@/shared";
 import { ROOMS, STAFF_EVENTS } from "../constants/staff-socket.constants";
-import { StaffAuthService } from "@/modules/staff/auth/services/staff-auth.service";
-import { restrictedBranchId, StaffPrincipal } from "@/modules/staff/auth/access/staff-principal";
-import { hasPermission, isGlobalRole } from "@/modules/staff/auth/access/roles";
-import { STAFF_SESSION_COOKIE } from "@/modules/staff/auth/cookies/staff-session.cookie";
+import { hasPermission, isGlobalRole, restrictedBranchId, STAFF_SESSION_COOKIE, StaffAuthService, StaffPrincipal } from "@/modules/staff/auth";
 
 type StaffSocket = Socket & { data: { staff?: StaffPrincipal } };
 

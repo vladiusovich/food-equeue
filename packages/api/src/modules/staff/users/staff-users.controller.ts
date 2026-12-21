@@ -1,7 +1,6 @@
 import { Body, Controller, Get, Param, ParseIntPipe, Patch, Post, Query } from "@nestjs/common";
 import { JoiValidationPipe } from "@/shared";
-import { CurrentStaff, RequirePermissions, StaffAuth } from "@/modules/staff/auth/decorators/staff-auth.decorators";
-import { StaffPrincipal } from "@/modules/staff/auth/access/staff-principal";
+import { CurrentStaff, RequirePermissions, StaffAuth, StaffPrincipal } from "@/modules/staff/auth";
 import { StaffUsersService } from "./services/staff-users.service";
 import { CreateStaffUserDto, createStaffUserSchema } from "./dto/create-staff-user.dto";
 import { UpdateStaffUserDto, updateStaffUserSchema } from "./dto/update-staff-user.dto";

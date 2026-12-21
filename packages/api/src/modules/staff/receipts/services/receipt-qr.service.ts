@@ -6,7 +6,7 @@ import { QrCodeService } from "./qr-code.service";
 import { Order, issueClaimToken } from "@/shared";
 import { buildReceiptUrl, resolveCustomerAppUrl } from "@/config/customer-app-url";
 import { ReceiptQrDto } from "../dto/receipt-qr.dto";
-import { canAccessBranch, StaffPrincipal } from "@/modules/staff/auth/access/staff-principal";
+import { canAccessBranch, StaffPrincipal } from "@/modules/staff/auth";
 
 @Injectable()
 export class ReceiptQrService {

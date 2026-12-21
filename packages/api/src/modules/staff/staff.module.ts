@@ -1,5 +1,5 @@
 import { Module } from "@nestjs/common";
-import { StaffAuthModule } from "./auth/staff-auth.module";
+import { StaffAuthModule } from "./auth";
 import { StaffUsersModule } from "./users/staff-users.module";
 import { StaffOrdersModule } from "./orders/staff-orders.module";
 import { StaffProductsModule } from "./products/staff-products.module";

@@ -1,5 +1,5 @@
 import Joi from "joi";
-import { StaffRole } from "@/modules/staff/auth/access/roles";
+import { StaffRole } from "@/modules/staff/auth";
 import { staffUserFields } from "./staff-user-fields";
 
 export interface UpdateStaffUserDto {

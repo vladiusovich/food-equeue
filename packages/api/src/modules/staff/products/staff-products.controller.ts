@@ -2,7 +2,7 @@ import { Body, Controller, Delete, Get, Inject, ParseIntPipe, Post, Put, Query }
 import { WINSTON_MODULE_PROVIDER } from "nest-winston";
 import { Logger } from "winston";
 import { StaffProductsService } from "./services/staff-products.service";
-import { RequirePermissions, StaffAuth } from "@/modules/staff/auth/decorators/staff-auth.decorators";
+import { RequirePermissions, StaffAuth } from "@/modules/staff/auth";
 import { CreateProductDto } from "./dto/create-product.dto";
 import { FindProductsDto } from "./dto/find-products.dto";
 import { UpdateProductDto } from "./dto/update-product.dto";

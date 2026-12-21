@@ -2,11 +2,7 @@ import { BadRequestException, ConflictException, ForbiddenException, Injectable,
 import { InjectRepository } from "@nestjs/typeorm";
 import { FindOptionsWhere, Repository } from "typeorm";
 import { Branch, StaffUser } from "@/shared";
-import { StaffAuthService } from "@/modules/staff/auth/services/staff-auth.service";
-import { canAccessBranch, resolveTargetBranchId, restrictedBranchId, StaffPrincipal } from "@/modules/staff/auth/access/staff-principal";
-import { canAssignRole, isGlobalRole, isStaffRole, StaffRole } from "@/modules/staff/auth/access/roles";
-import { hashPassword } from "@/modules/staff/auth/credentials/password";
-import { normalizeLogin } from "@/modules/staff/auth/credentials/login";
+import { canAccessBranch, canAssignRole, hashPassword, isGlobalRole, isStaffRole, normalizeLogin, resolveTargetBranchId, restrictedBranchId, StaffAuthService, StaffPrincipal, StaffRole } from "@/modules/staff/auth";
 import { CreateStaffUserDto } from "../dto/create-staff-user.dto";
 import { UpdateStaffUserDto } from "../dto/update-staff-user.dto";
 import { StaffUserDto, toStaffUserDto } from "../dto/staff-user.dto";

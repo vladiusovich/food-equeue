@@ -3,12 +3,13 @@ import { join, relative } from "path";
 
 /**
  * The folder layout rule (README.md → Structure): a folder that holds a `*.module.ts` keeps
- * only modules and controllers (and their specs) at its root; everything else goes into a
- * subfolder named after its role (services/, dto/, guards/, ...).
+ * only modules and controllers (and their specs) at its root, plus an index.ts when other
+ * modules use its files; everything else goes into a subfolder named after its role
+ * (services/, dto/, guards/, ...).
  */
 describe("module folder layout", () => {
     const modulesDir = join(__dirname, "modules");
-    const rootFile = /\.(module|controller)(\.spec)?\.ts$/;
+    const rootFile = /^index\.ts$|\.(module|controller)(\.spec)?\.ts$/;
 
     const misplaced = (dir: string): string[] => {
         const entries = readdirSync(dir, { withFileTypes: true });
@@ -19,7 +20,7 @@ describe("module folder layout", () => {
         return [...here, ...entries.filter((e) => e.isDirectory()).flatMap((e) => misplaced(join(dir, e.name)))];
     };
 
-    it("keeps only *.module.ts and *.controller.ts at a module's root", () => {
+    it("keeps only *.module.ts, *.controller.ts and index.ts at a module's root", () => {
         expect(misplaced(modulesDir)).toEqual([]);
     });
 });

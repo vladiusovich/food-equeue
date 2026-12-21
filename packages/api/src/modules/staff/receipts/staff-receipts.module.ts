@@ -4,7 +4,7 @@ import { QrCodeService } from "./services/qr-code.service";
 import { ReceiptQrService } from "./services/receipt-qr.service";
 import { StaffReceiptsController } from "./staff-receipts.controller";
 import { Order } from "@/shared";
-import { StaffAuthModule } from "@/modules/staff/auth/staff-auth.module";
+import { StaffAuthModule } from "@/modules/staff/auth";
 
 @Module({
     imports: [StaffAuthModule, TypeOrmModule.forFeature([Order])],

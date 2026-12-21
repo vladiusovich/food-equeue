@@ -1,7 +1,6 @@
 import { Controller, HttpCode, ParseIntPipe, Post, Query } from "@nestjs/common";
 import { ReceiptQrService } from "./services/receipt-qr.service";
-import { CurrentStaff, StaffAuth } from "@/modules/staff/auth/decorators/staff-auth.decorators";
-import { StaffPrincipal } from "@/modules/staff/auth/access/staff-principal";
+import { CurrentStaff, StaffAuth, StaffPrincipal } from "@/modules/staff/auth";
 
 @Controller("staff/orders/qr-code")
 @StaffAuth("orders.write")

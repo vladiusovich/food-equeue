@@ -16,8 +16,7 @@ import { DataSource } from "typeorm";
 import { envValidationSchema } from "@/config/env.validation";
 import { DatabaseModule } from "@/infrastructure/database/database.module";
 import { StaffSession, StaffUser } from "@/shared";
-import { hashPassword, PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from "@/modules/staff/auth/credentials/password";
-import { LOGIN_PATTERN, normalizeLogin } from "@/modules/staff/auth/credentials/login";
+import { hashPassword, LOGIN_PATTERN, normalizeLogin, PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from "@/modules/staff/auth";
 
 // Only config and the DB: AppModule would also start cron jobs, socket gateways, etc.
 @Module({

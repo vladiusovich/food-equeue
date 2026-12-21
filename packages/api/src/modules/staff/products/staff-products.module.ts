@@ -3,7 +3,7 @@ import { TypeOrmModule } from "@nestjs/typeorm";
 import { Product } from "@/shared";
 import { StaffProductsController } from "./staff-products.controller";
 import { StaffProductsService } from "./services/staff-products.service";
-import { StaffAuthModule } from "@/modules/staff/auth/staff-auth.module";
+import { StaffAuthModule } from "@/modules/staff/auth";
 
 @Module({
     imports: [

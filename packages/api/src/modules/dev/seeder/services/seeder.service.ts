@@ -6,8 +6,7 @@ import { WINSTON_MODULE_PROVIDER } from "nest-winston";
 import { Logger } from "winston";
 import { ConfigService } from "@nestjs/config";
 import { buildReceiptUrl, resolveCustomerAppUrl } from "@/config/customer-app-url";
-import { hashPassword } from "@/modules/staff/auth/credentials/password";
-import type { StaffRole } from "@/modules/staff/auth/access/roles";
+import { hashPassword, type StaffRole } from "@/modules/staff/auth";
 
 // Fixed receipt tokens for seeded orders, so dev links survive restarts.
 export const DEV_CLAIM_TOKENS = ["dev-order-1", "dev-order-2", "dev-order-3"];

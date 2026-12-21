@@ -1,6 +1,6 @@
 import { Module } from "@nestjs/common";
 import { OrdersModule } from "@/modules/orders/orders.module";
-import { StaffAuthModule } from "@/modules/staff/auth/staff-auth.module";
+import { StaffAuthModule } from "@/modules/staff/auth";
 import { StaffGateway } from "./gateways/staff.gateway";
 import { StaffOrdersListener } from "./listeners/staff-orders.listener";
 

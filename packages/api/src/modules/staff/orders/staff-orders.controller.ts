@@ -4,8 +4,7 @@ import { CreateOrderDto, createOrderSchema } from "./dto/create-order.dto";
 import { UpdateOrderDto, updateOrderSchema } from "./dto/update-order.dto";
 import { FindOrdersDto, findOrdersSchema } from "./dto/find-orders.dto";
 import { JoiValidationPipe } from "@/shared";
-import { CurrentStaff, RequirePermissions, StaffAuth } from "@/modules/staff/auth/decorators/staff-auth.decorators";
-import { StaffPrincipal } from "@/modules/staff/auth/access/staff-principal";
+import { CurrentStaff, RequirePermissions, StaffAuth, StaffPrincipal } from "@/modules/staff/auth";
 
 /** Orders of the user's branch (every branch for global roles). */
 @Controller("staff")
