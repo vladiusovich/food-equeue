@@ -15,7 +15,7 @@ async function bootstrap() {
         await seederService.seed();
     }
 
-    const port = configService.get<number>("port", 3000);
+    const port = configService.get<number>("PORT", 3000);
 
     app.enableCors();
 
