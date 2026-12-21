@@ -157,7 +157,7 @@ Package-specific scripts (build, lint, test) live in `packages/api/package.json`
 | Namespace | Client → server | Server → client | Notes |
 |---|---|---|---|
 | `/customers` | `customer.user.join` `{ branchId }` — joins room `branch:<id>` | `customer.orders.updated` | Used by the web app |
-| `/admin` | — | `staff.orders.updated` | For the future staff app; no join handler yet, so clients don't receive branch events |
+| `/admin` | `staff.user.join` `{ branchId }` — joins room `branch:<id>` | `staff.orders.updated` | For the future staff app; ⚠️ no auth |
 
 Events are triggered by order created/updated domain events (`@nestjs/event-emitter`).
 

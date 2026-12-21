@@ -20,7 +20,7 @@ Context (at the time): the customer queue client app already exists; a staff cli
 - **Database — PostgreSQL 16** in the root `docker-compose.yml`. Schema is managed by TypeORM `synchronize: true` (no migrations), which is risky for production data.
 - **Deployment** — manual `docker compose up -d --build` on the target host; there is currently no CI/CD pipeline. A separate dev stack (`docker-compose.dev.yml`) provides hot reload and an API debugger.
 - **Critical finding (still open)**: the `staff` controllers (`staff-orders.controller.ts`, `staff-products.controller.ts`, `qr-code.order.controller.ts`) have **no guards at all** — not a single staff endpoint is protected by authentication/authorization. Both WebSocket gateways also use CORS `origin: "*"`. This needs closing before the staff API goes to production.
-- The `/admin` gateway emits `staff.orders.updated` to branch rooms but has no handler for clients to join a room, so staff clients currently can't receive these events.
+- The `/admin` gateway emits `staff.orders.updated` to branch rooms; staff clients join a room with `staff.user.join` `{ branchId }` (same pattern as `/customers`).
 
 ## 1. Should the staff API and client API be separated?
 
