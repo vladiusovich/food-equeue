@@ -18,3 +18,4 @@ export { JoiValidationPipe } from "./pipes/joi-validation.pipe";
 
 export { readCookie } from "./utils/cookies";
 export { generateClaimToken, hashClaimToken, issueClaimToken } from "./utils/claim-token";
+export { createRoute } from "./utils/socket-rooms";

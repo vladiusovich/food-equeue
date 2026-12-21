@@ -6,8 +6,8 @@ import { Order } from "@/shared";
 import { ORDER_EVENTS } from "@/shared";
 import { StaffGateway } from "../gateways/staff.gateway";
 import { StaffOrdersInfoService } from "../services/staff-orders-info.service";
-import { createRoute, ROOMS } from "../utils/rooms.routing";
-import { STAFF_EVENTS } from "../constants/staff-socket.constants";
+import { createRoute } from "@/shared";
+import { ROOMS, STAFF_EVENTS } from "../constants/staff-socket.constants";
 
 @Injectable()
 export class StaffOrdersListener {

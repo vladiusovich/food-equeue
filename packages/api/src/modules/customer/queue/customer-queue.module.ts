@@ -9,6 +9,5 @@ import { CustomerSessionModule } from "@/modules/customer/session/customer-sessi
     imports: [TypeOrmModule.forFeature([Order]), CustomerSessionModule],
     controllers: [CustomerQueueController],
     providers: [CustomerQueueService],
-    exports: [TypeOrmModule],
 })
 export class CustomerQueueModule {}

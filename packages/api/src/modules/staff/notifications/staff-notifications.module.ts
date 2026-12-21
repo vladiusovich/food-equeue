@@ -9,6 +9,5 @@ import { StaffOrdersListener } from "./listeners/staff-orders.listener";
 @Module({
     imports: [StaffAuthModule, TypeOrmModule.forFeature([Order])],
     providers: [StaffGateway, StaffOrdersInfoService, StaffOrdersListener],
-    exports: [StaffGateway],
 })
 export class StaffNotificationsModule {}

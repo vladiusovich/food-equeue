@@ -8,6 +8,5 @@ import { Branch, Order } from "@/shared";
     imports: [TypeOrmModule.forFeature([Branch, Order])],
     controllers: [BranchesController],
     providers: [BranchesService],
-    exports: [TypeOrmModule],
 })
 export class BranchesModule {}

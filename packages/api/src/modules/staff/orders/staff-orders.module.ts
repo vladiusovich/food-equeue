@@ -9,6 +9,5 @@ import { StaffAuthModule } from "@/modules/staff/auth/staff-auth.module";
     imports: [StaffAuthModule, TypeOrmModule.forFeature([Order, Product, Customer, Branch])],
     controllers: [StaffOrdersController],
     providers: [StaffOrdersService],
-    exports: [StaffOrdersService],
 })
 export class StaffOrdersModule {}

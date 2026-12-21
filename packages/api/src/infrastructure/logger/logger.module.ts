@@ -2,7 +2,7 @@ import { Module } from "@nestjs/common";
 import { utilities as nestWinstonModuleUtilities, WinstonModule } from "nest-winston";
 import * as winston from "winston";
 
-const appName = "GetStartedApp";
+const appName = "FoodEQueue";
 
 @Module({
     imports: [

@@ -6,7 +6,7 @@ import { Order } from "@/shared";
 import { ORDER_EVENTS } from "@/shared";
 import { CustomersGateway } from "../gateways/customers.gateway";
 import { CustomerOrdersService } from "../services/customer-orders.service";
-import { createRoute } from "../utils/rooms.routing";
+import { createRoute } from "@/shared";
 import { ROOMS, CUSTOMER_EVENTS } from "../constants/customer-socket.constants";
 
 @Injectable()

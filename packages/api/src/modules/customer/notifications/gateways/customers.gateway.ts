@@ -9,7 +9,7 @@ import { Namespace, Socket } from "socket.io";
 import { WINSTON_MODULE_PROVIDER } from "nest-winston";
 import { Logger } from "winston";
 import { Inject } from "@nestjs/common";
-import { createRoute } from "../utils/rooms.routing";
+import { createRoute } from "@/shared";
 import { ROOMS } from "../constants/customer-socket.constants";
 import { CustomerSessionService } from "@/modules/customer/session/services/customer-session.service";
 import { CustomerSession } from "@/modules/customer/session/types/customer-session.types";
