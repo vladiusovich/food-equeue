@@ -1,4 +1,3 @@
-import type { IdentityCustomerInfo } from "$lib/types/customer/IdentityCustomerInfo";
 import type OrdersStatus from "$lib/types/OrdersStatus";
 import type { IHttpClient } from "../http/httpClient/IHttpClient";
 
@@ -20,21 +19,11 @@ class FoodServiceApi {
         return d.data;
     }
 
-    public async fetchCustomerOrder(request: { hash: string }) {
+    /** The order of the receipt this browser scanned; the API identifies it by the session cookie. */
+    public async fetchCustomerOrder() {
         const d = await this.httpClient.request<CustomerOrderInfo>({
-            method: "POST",
+            method: "GET",
             url: "/customer/order",
-            data: request,
-        });
-
-        return d.data;
-    }
-
-    public async fetchCustomerIdentify(request: { hash: string }): Promise<IdentityCustomerInfo> {
-        const d = await this.httpClient.request<IdentityCustomerInfo>({
-            method: "POST",
-            url: "/customer/auth/identify",
-            data: request,
         });
 
         return d.data;

@@ -10,9 +10,18 @@ class MessagesApiProvider {
         this.initSocket();
     }
 
-    public async join<T> (payload: T) {
-        const res = await this.sendMessage("customer.user.join", payload);
-        return res;
+    /**
+     * Opens the connection once the session is confirmed. The server authenticates the
+     * handshake by the session cookie and puts the socket into its branch room itself.
+     */
+    public connect () {
+        if (!this.socket.connected) {
+            this.socket.connect();
+        }
+    }
+
+    public disconnect () {
+        this.socket.disconnect();
     }
 
     public sendMessage<TPayload, TResponse = void> (event: CustomerEventType, payload: TPayload): Promise<TResponse> {
@@ -40,6 +49,7 @@ class MessagesApiProvider {
     private initSocket () {
         this.socket.on("connect", this.handleConnect);
         this.socket.on("disconnect", this.handleDisconnect);
+        this.socket.on("connect_error", this.handleConnectError);
         this.initEventHandlers();
     }
 
@@ -53,6 +63,12 @@ class MessagesApiProvider {
 
     private handleConnect = () => {
         console.log("Connected");
+    };
+
+    // `unauthorized` means no valid session: socket.io won't retry, and the HTTP
+    // side (401 → session lost) takes the customer back to the start.
+    private handleConnectError = (error: Error) => {
+        console.debug("Socket connection refused:", error.message);
     };
 
     private handleDisconnect = () => {

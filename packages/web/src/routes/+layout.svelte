@@ -18,16 +18,10 @@
 
     if (browser) {
         window.addEventListener("vite:preloadError", () => location.reload());
+
+        // The session is an HttpOnly cookie: ask the API whether there is one
+        app.user.fetch();
     }
-
-    let hasFetchedUser = false;
-
-    $effect(() => {
-        if (app.user.auth.isLoggedIn && !hasFetchedUser) {
-            hasFetchedUser = true;
-            app.user.fetch();
-        }
-    });
 </script>
 
 <svelte:head>
@@ -39,7 +33,7 @@
         {@render children()}
     </div>
 
-    {#if app.user.auth.isLoggedIn && page.status === 200}
+    {#if app.user.isLoggedIn && page.status === 200}
         <MenuBar />
     {/if}
 </div>

@@ -14,7 +14,15 @@ export class BranchStore {
 
     async fetch (): Promise<void> {
         this.loading = true;
-        await this.userStore.fetch();
+
+        if (!this.userStore.branchId) {
+            await this.userStore.fetch();
+        }
+
+        if (!this.userStore.branchId) {
+            this.loading = false;
+            return;
+        }
 
         this.info = await this.foodServiceApi.fetchBranches({
             id: `${this.userStore?.branchId ?? ""}`,

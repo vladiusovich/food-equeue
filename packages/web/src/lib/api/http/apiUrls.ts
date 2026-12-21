@@ -1,10 +1,9 @@
-import { PUBLIC_FOOD_SERVER_URL, PUBLIC_FOOD_SERVER_SOCKET_URL } from "$env/static/public";
-
-export type ApiUrlType = "foodServer" | "foodServerSocket";
-
-const apiUrls: Record<ApiUrlType, string> = {
-    foodServer: PUBLIC_FOOD_SERVER_URL,
-    foodServerSocket: PUBLIC_FOOD_SERVER_SOCKET_URL,
-};
+// The API is served from the app's own origin: nginx (prod) and the vite dev server
+// proxy /api/* and /socket.io/* to it. Same origin is what lets the browser send the
+// HttpOnly session cookie set by the receipt link, so no API URL is configured here.
+const apiUrls = {
+    foodServer: "/api",
+    customersSocketNamespace: "/customers",
+} as const;
 
 export default apiUrls;

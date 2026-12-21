@@ -10,9 +10,9 @@ How to run the whole stack (Docker or natively): see the [root README](../../REA
 
 | Route | Purpose |
 |---|---|
-| `/` | Landing: "scan your ticket QR code" |
-| `/authorize?hash=...` | QR code target: exchanges the order hash for a JWT, then redirects to `/order` |
+| `/` | Landing: "scan your ticket QR code"; redirects to `/order` when there is a session |
 | `/order` | Customer's order status, branch queue, notifications, "order ready" button |
+| `/scan-error?reason=not_found\|expired` | Receipt link didn't work, or the order is closed |
 | `/board` | Branch orders board (all orders of the branch) |
 | `/dev` | UI kit showcase (typography, buttons, chips, placeholders) |
 
@@ -21,10 +21,10 @@ How to run the whole stack (Docker or natively): see the [root README](../../REA
 ```
 src/lib/
 ├── api/
-│   ├── http/                # Axios client, URLs, interceptors (token, 401 redirect, network reachability)
+│   ├── http/                # Axios client, URLs, interceptors (401 → session lost, network reachability)
 │   ├── requests/            # FoodServiceApi — REST calls
 │   └── socketApiListner/    # Socket.io client for the /customers namespace
-├── stores/                  # app state (Svelte 5 runes): auth, user, orders, branch, network, notifications
+├── stores/                  # app state (Svelte 5 runes): user/session, orders, branch, network, notifications
 ├── components/
 │   ├── ui/                  # generic UI kit
 │   └── shared/              # app-specific components
@@ -32,16 +32,15 @@ src/lib/
 └── themes/                  # Skeleton theme
 ```
 
-## Environment
+## Session (receipt QR)
 
-Read at build time via `$env/static/public`, so for the prod Docker image they are baked in and changing them needs a rebuild. In `vite dev` they are read on startup.
+The app never handles a token. The receipt QR opens `GET /api/r/<token>` on the API, which sets an `HttpOnly` session cookie and redirects to `/order` (or `/scan-error`). The app then just calls the API: `GET /api/customer/order` tells whether there is a session (`200`) or not (`401` with `reason`), and the `/customers` socket is opened only after that, its handshake carrying the same cookie.
 
-| Variable | Example |
-|---|---|
-| `PUBLIC_FOOD_SERVER_URL` | `http://localhost:3000` |
-| `PUBLIC_FOOD_SERVER_SOCKET_URL` | `http://localhost:3000/customers` |
+That requires the API to be on the app's origin: nginx (`nginx.conf`) and the vite dev server (`vite.config.ts`) proxy `/api/*` (prefix stripped) and `/socket.io/*` to it. No API URL is configured in the app.
 
-For a native run put them in `packages/web/.env`.
+| Variable | Where | Default |
+|---|---|---|
+| `API_PROXY_TARGET` | `vite dev` only | `http://localhost:3000` (`http://api:3000` in the Docker dev stack) |
 
 ## Scripts
 

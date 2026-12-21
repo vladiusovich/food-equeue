@@ -44,8 +44,15 @@ export class OrdersStore {
 
     public async fetch () {
         this.isLoading = true;
-        this.ordersStatusData = await this.foodServiceApi.fetchOrders();
-        this.isLoading = false;
+
+        try {
+            this.ordersStatusData = await this.foodServiceApi.fetchOrders();
+        } catch (error) {
+            // 401 is handled by the session-lost interceptor, network errors by networkReachability
+            console.debug("Failed to load the queue:", error);
+        } finally {
+            this.isLoading = false;
+        }
     }
 
     public executionTime = $derived.by(() => this.dataRepository.data?.executionTime);

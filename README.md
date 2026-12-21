@@ -49,13 +49,13 @@ This builds and starts three containers:
 
 | Service | URL | Notes |
 | --- | --- | --- |
-| `web` | <http://localhost:5000> (bound to `127.0.0.1` only) | Static SPA served by nginx |
+| `web` | <http://localhost:5000> (bound to `127.0.0.1` only) | Static SPA served by nginx, which also proxies `/api` and `/socket.io` to the API |
 | `api` | <http://localhost:3000> (bound to `127.0.0.1` only) | NestJS, connects to the `postgres` service |
 | `postgres` | localhost:5432 (bound to `127.0.0.1` only) | Data persisted in the `postgres_data` volume |
 
 Notes:
 
-- `PUBLIC_FOOD_SERVER_URL` / `PUBLIC_FOOD_SERVER_SOCKET_URL` are inlined into the web bundle at **build time** (SvelteKit `$env/static/public`). Changing them requires `docker compose build web`, not just a restart.
+- The web app has no build-time config: it calls the API through its own origin (`/api`, `/socket.io`), which is what lets the receipt session cookie work. Customers should only ever use the web URL; the API port is published for staff tools and debugging.
 - Setting `IS_DEV=true` in `.env` runs the database seeder on API startup (sample branches/products/orders — see `packages/api/src/modules/core/seeder/seeder.service.ts`), useful for a fresh empty Postgres volume.
 
 On Windows the same is available via `docker-run.cmd prod-build` / `prod` / `prod-down`.
@@ -93,7 +93,7 @@ How it works / notes:
 - Images are built from the `dev` stage of each Dockerfile (dependencies only, no build); sources are bind-mounted, `node_modules` lives in an anonymous volume so the container keeps its own Linux install. `dev-build` passes `-V` so a rebuilt image gets fresh `node_modules`.
 - File watching uses polling (`packages/api/tsconfig.dev.json`, `CHOKIDAR_USEPOLLING` in `packages/web/vite.config.ts`) — Docker Desktop bind mounts on Windows don't forward file-change events.
 - The dev stack is a separate compose project (`food-equeue-dev`) with its own database, so it never touches prod data. Both stacks publish ports 3000 and 5432 — stop one before starting the other.
-- `PUBLIC_*` variables are read at runtime by `vite dev`, so in dev they don't require a rebuild. `CLIENT_APP_URL` defaults to `http://localhost:5173` (override with `DEV_CLIENT_APP_URL`), so QR codes point at the dev server.
+- `vite dev` proxies `/api` and `/socket.io` to the `api` container (`API_PROXY_TARGET`). `CLIENT_APP_URL` defaults to `http://localhost:5173` (override with `DEV_CLIENT_APP_URL`), so QR codes point at the dev server.
 - The debugger attaches after startup: breakpoints in `main.ts` or the seeder won't hit. It re-attaches automatically after each watch restart.
 - Reset the dev database: `docker-run.cmd dev-down`, then `docker volume rm food-equeue-dev_postgres_data`.
 
@@ -108,7 +108,7 @@ npm install
 Configure environment:
 
 - API: copy `packages/api/.example.env` to `packages/api/.env` (see table below). It needs a reachable Postgres — the simplest is the compose one: `docker compose up -d postgres` (credentials from the root `.env`, which the example's `DB_*` values already match).
-- Web: create `packages/web/.env` with `PUBLIC_FOOD_SERVER_URL=http://localhost:3000` and `PUBLIC_FOOD_SERVER_SOCKET_URL=http://localhost:3000/customers`.
+- Web: nothing to configure. `vite dev` proxies `/api` and `/socket.io` to `http://localhost:3000` (override with the `API_PROXY_TARGET` env var).
 
 | Variable | Description |
 |---|---|
@@ -182,7 +182,7 @@ cp .env.example .env   # first time only; set real secrets and IS_DEV=false
 docker compose up -d --build
 ```
 
-`docker-compose.yml` tags the images `food-equeue/api:latest` / `food-equeue/web:latest` and builds the prod stage of each Dockerfile. Remember that `PUBLIC_FOOD_SERVER_URL` / `PUBLIC_FOOD_SERVER_SOCKET_URL` must point at the API's public address before building, since they're baked into the web bundle.
+`docker-compose.yml` tags the images `food-equeue/api:latest` / `food-equeue/web:latest` and builds the prod stage of each Dockerfile. Set `CLIENT_APP_URL` to the public URL of the web app (receipt QR codes and redirects use it). If TLS is terminated in front of the stack, use the `https://` URL so the session cookie gets the `Secure` flag.
 
 ## Architecture Notes
 

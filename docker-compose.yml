@@ -43,11 +43,7 @@ services:
         image: food-equeue/web:latest
         build:
             context: ./packages/web
-            # Baked into the static bundle at build time (SvelteKit $env/static/public) —
-            # changing these requires a rebuild, `environment:` at runtime has no effect.
-            args:
-                PUBLIC_FOOD_SERVER_URL: ${PUBLIC_FOOD_SERVER_URL}
-                PUBLIC_FOOD_SERVER_SOCKET_URL: ${PUBLIC_FOOD_SERVER_SOCKET_URL}
+        # nginx serves the SPA and proxies /api and /socket.io to the api service
         restart: unless-stopped
         depends_on:
             - api
