@@ -13,7 +13,8 @@ import { createRoute } from "./utils/rooms.routing";
 import { ROOMS } from "./constants";
 import { CustomerSessionService } from "../session/customer-session.service";
 import { CustomerSession } from "../session/customer-session.types";
-import { SESSION_COOKIE, readCookie } from "../session/session.cookie";
+import { readCookie } from "src/modules/shared/utils/cookies";
+import { SESSION_COOKIE } from "../session/session.cookie";
 
 type CustomerSocket = Socket & { data: { session?: CustomerSession } };
 

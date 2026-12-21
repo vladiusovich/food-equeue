@@ -22,7 +22,7 @@ export class StaffOrdersListener {
     @OnEvent(ORDER_EVENTS.UPDATED)
     async handleOrderUpdated(event: Order): Promise<void> {
         this.logger.info(`Order ${event.id} updated — pushing to staff`);
-        const ordersStatus = await this.ordersInfoService.getOrdersStatus();
+        const ordersStatus = await this.ordersInfoService.getBranchOrders(event.branch.id);
         this.eventsGateway.server
             .to(createRoute([ROOMS.BRANCH, event.branch.id]))
             .emit(STAFF_EVENTS.ORDERS_UPDATED, ordersStatus);
@@ -31,7 +31,7 @@ export class StaffOrdersListener {
     @OnEvent(ORDER_EVENTS.CREATED)
     async handleOrderCreated(event: Order): Promise<void> {
         this.logger.info(`Order ${event.id} created — pushing to staff`);
-        const ordersStatus = await this.ordersInfoService.getOrdersStatus();
+        const ordersStatus = await this.ordersInfoService.getBranchOrders(event.branch.id);
         this.eventsGateway.server
             .to(createRoute([ROOMS.BRANCH, event.branch.id]))
             .emit(STAFF_EVENTS.ORDERS_UPDATED, ordersStatus);

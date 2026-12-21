@@ -1,4 +1,4 @@
-import { readCookie } from "./session.cookie";
+import { readCookie } from "./cookies";
 
 describe("readCookie", () => {
     it("finds a cookie among others", () => {

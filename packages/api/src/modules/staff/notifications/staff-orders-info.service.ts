@@ -10,9 +10,12 @@ export class StaffOrdersInfoService {
         private readonly ordersRepository: Repository<Order>,
     ) {}
 
-    async getOrdersStatus(): Promise<Order[]> {
+    /** The orders of one branch: what that branch's room is allowed to see. */
+    async getBranchOrders(branchId: number): Promise<Order[]> {
         return this.ordersRepository.find({
+            where: { branch: { id: branchId } },
             relations: ["products", "customer"],
+            order: { id: "ASC" },
         });
     }
 }

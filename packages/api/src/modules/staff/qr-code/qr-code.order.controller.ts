@@ -1,21 +1,23 @@
-import { Controller, Get, ParseIntPipe, Query } from "@nestjs/common";
+import { Controller, HttpCode, ParseIntPipe, Post, Query } from "@nestjs/common";
 import { QrCodeOrderService } from "./qr-code.order.service";
+import { CurrentStaff, StaffAuth } from "../auth/staff-auth.decorators";
+import { StaffPrincipal } from "../auth/staff-principal";
 
 @Controller("staff/orders/qr-code")
+@StaffAuth("orders.write")
 export class QrCodeOrderController {
     constructor(private readonly qrCodeOrderService: QrCodeOrderService) {}
 
-    // Issues a new receipt token on every call — the previously printed QR stops working.
-    @Get("")
-    async getQrCode(@Query("orderId", ParseIntPipe) orderId: number) {
-        const qrInfo = await this.qrCodeOrderService.reissueReceiptQr(orderId);
+    /**
+     * Issues a new receipt token: the previously printed QR stops working. POST, not GET:
+     * it changes state, so a link or a prefetch must not be able to trigger it.
+     * Returns the link and the QR as a data URL (`<img src>`), for printing.
+     */
+    @Post("")
+    @HttpCode(200)
+    async reissue(@CurrentStaff() actor: StaffPrincipal, @Query("orderId", ParseIntPipe) orderId: number) {
+        const qrInfo = await this.qrCodeOrderService.reissueReceiptQr(actor, orderId);
 
-        return `
-            <div>
-                <img src="${qrInfo.qrCode}" alt="QR Code" />
-                <p>Order ID: ${orderId}</p>
-                <p>Url: ${qrInfo.url}</p>
-            </div>
-        `;
+        return { orderId, ...qrInfo };
     }
 }

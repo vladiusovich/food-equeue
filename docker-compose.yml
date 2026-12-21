@@ -29,6 +29,7 @@ services:
             SEED_DEMO_DATA: ${SEED_DEMO_DATA:-false}
             CUSTOMER_APP_URL: ${CUSTOMER_APP_URL}
             CUSTOMER_SESSION_GRACE_HOURS: ${CUSTOMER_SESSION_GRACE_HOURS:-3}
+            STAFF_SESSION_TTL_HOURS: ${STAFF_SESSION_TTL_HOURS:-12}
             DB_HOST: postgres
             DB_PORT: 5432
             DB_USER: ${DB_USER}

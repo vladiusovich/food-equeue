@@ -3,10 +3,11 @@ import { TypeOrmModule } from "@nestjs/typeorm";
 import { Order, Product, Customer } from "src/modules/shared";
 import { StaffProductsController } from "./staff-products.controller";
 import { StaffProductsService } from "./staff-products.service";
+import { StaffAuthModule } from "../auth/staff-auth.module";
 
 @Module({
     imports: [
-        // EventsGatewayModule,
+        StaffAuthModule,
         TypeOrmModule.forFeature([Order, Product, Customer]),
     ],
     controllers: [StaffProductsController],

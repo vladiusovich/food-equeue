@@ -1,7 +1,7 @@
-import { Inject, Injectable } from "@nestjs/common";
+import { BadRequestException, Inject, Injectable, NotFoundException } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { InjectRepository } from "@nestjs/typeorm";
-import { In, Repository } from "typeorm";
+import { FindOptionsWhere, In, Repository } from "typeorm";
 import { WINSTON_MODULE_PROVIDER } from "nest-winston";
 import { Logger } from "winston";
 import { EventEmitter2 } from "@nestjs/event-emitter";
@@ -11,6 +11,7 @@ import UpdateOrderRequest from "./models/requests/update-order.request";
 import FindOrderRequest from "./models/requests/find-order.request";
 import { issueClaimToken } from "src/modules/shared/utils/claim-token";
 import { buildReceiptUrl, resolveCustomerAppUrl } from "src/config/customer-app-url";
+import { canAccessBranch, resolveTargetBranchId, restrictedBranchId, StaffPrincipal } from "../auth/staff-principal";
 
 export type CreatedOrder = Order & { receiptUrl: string };
 
@@ -36,30 +37,44 @@ export class OrdersStaffService {
         private readonly logger: Logger,
     ) {}
 
-    async find (request: FindOrderRequest): Promise<Order[]> {
+    async find (actor: StaffPrincipal, request: FindOrderRequest): Promise<Order[]> {
+        const where: FindOptionsWhere<Order> = {};
+        // Branch-scoped users only ever see their own branch, whatever they ask for.
+        const branchId = restrictedBranchId(actor) ?? request.branchId;
+
+        if (request.id !== undefined) where.id = request.id;
+        if (request.status !== undefined) where.status = request.status;
+        if (branchId !== undefined) where.branch = { id: branchId };
+
         const orders = await this.ordersRepository.find({
             relations: {
                 customer: true,
                 products: true,
+                branch: true,
             },
-            where: {
-                ...request,
-            },
+            where,
+            order: { id: "ASC" },
         });
 
         return orders ?? [];
     }
 
-    async create (request: CreateOrderRequest): Promise<CreatedOrder> {
+    async create (actor: StaffPrincipal, request: CreateOrderRequest): Promise<CreatedOrder> {
+        const branchId = resolveTargetBranchId(actor, request.branchId);
+
+        if (branchId === null) {
+            throw new BadRequestException({ reason: "branch_required", message: "branchId is required" });
+        }
+
         const newOrder = new Order();
 
         // Set customer if customerId is provided
         newOrder.customer = request.customerId ? await this.customersRepository.findOneBy({ id: request.customerId }) : null;
 
-        const branch = await this.branchesRepository.findOneBy({ id: request.branchId });
+        const branch = await this.branchesRepository.findOneBy({ id: branchId });
 
         if (!branch) {
-            throw new Error(`Branch with id ${request.branchId} not found`);
+            throw new BadRequestException({ reason: "branch_not_found", message: `Branch ${branchId} not found` });
         }
 
         // The raw token leaves the server only in this response (as the receipt link);
@@ -87,7 +102,7 @@ export class OrdersStaffService {
         } as CreatedOrder;
     }
 
-    async update (order: UpdateOrderRequest): Promise<Order> {
+    async update (actor: StaffPrincipal, order: UpdateOrderRequest): Promise<Order> {
         const toUpdateOrder = await this.ordersRepository.findOne({
             relations: {
                 customer: true,
@@ -99,8 +114,9 @@ export class OrdersStaffService {
             },
         });
 
-        if (!toUpdateOrder) {
-            throw new Error(`Order with id ${order.id} not found`);
+        // Orders of other branches don't exist for a branch-scoped user.
+        if (!toUpdateOrder || !canAccessBranch(actor, toUpdateOrder.branch?.id)) {
+            throw new NotFoundException({ reason: "not_found", message: `Order ${order.id} not found` });
         }
 
         const updatedOrder = await this.ordersRepository.save({

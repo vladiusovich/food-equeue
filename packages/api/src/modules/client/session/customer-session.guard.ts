@@ -2,7 +2,8 @@ import { CanActivate, ExecutionContext, Injectable, UnauthorizedException } from
 import type { Request } from "express";
 import { CustomerSessionService } from "./customer-session.service";
 import { CustomerSession } from "./customer-session.types";
-import { SESSION_COOKIE, readCookie } from "./session.cookie";
+import { readCookie } from "src/modules/shared/utils/cookies";
+import { SESSION_COOKIE } from "./session.cookie";
 
 export type RequestWithCustomerSession = Request & { customerSession?: CustomerSession };
 

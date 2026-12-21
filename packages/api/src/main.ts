@@ -15,7 +15,8 @@ async function bootstrap() {
 
     const port = configService.get<number>("PORT", 3000);
 
-    app.enableCors();
+    // No CORS: browsers reach the API only through the web app's origin (nginx / vite proxy),
+    // and the session cookies must not be usable from other origins anyway.
 
     await app.listen(port);
 

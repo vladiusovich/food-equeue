@@ -1,7 +1,7 @@
 import { Module } from "@nestjs/common";
 import { ConfigModule, ConfigService } from "@nestjs/config";
 import { TypeOrmModule } from "@nestjs/typeorm";
-import { Order, Customer, Product, Branch } from "../modules/shared";
+import { Order, Customer, Product, Branch, StaffUser, StaffSession } from "../modules/shared";
 
 @Module({
     imports: [
@@ -15,8 +15,9 @@ import { Order, Customer, Product, Branch } from "../modules/shared";
                 username: configService.get<string>("DB_USER"),
                 password: configService.get<string>("DB_PASSWORD"),
                 database: configService.get<string>("DB_NAME"),
-                entities: [Customer, Order, Product, Branch],
-                //shouldn't be used in production - otherwise you can lose production data
+                entities: [Customer, Order, Product, Branch, StaffUser, StaffSession],
+                // No migrations while there is no production: change the entities, drop the
+                // database and let it re-seed. Replace with migrations before the first real deploy.
                 synchronize: true,
             }),
         }),

@@ -1,10 +1,11 @@
 import { Test, TestingModule } from "@nestjs/testing";
 import { getRepositoryToken } from "@nestjs/typeorm";
 import { WINSTON_MODULE_PROVIDER } from "nest-winston";
-import { Order, Customer, Product, Branch } from "src/modules/shared";
+import { Order, Customer, Product, Branch, StaffUser } from "src/modules/shared";
 import { ConfigService } from "@nestjs/config";
 import { hashClaimToken } from "src/modules/shared/utils/claim-token";
-import { DEV_CLAIM_TOKENS, SeederService } from "./seeder.service";
+import { verifyPassword } from "src/modules/staff/auth/password";
+import { DEV_CLAIM_TOKENS, DEV_STAFF_PASSWORD, DEV_STAFF_USERS, SeederService } from "./seeder.service";
 
 describe("SeederService", () => {
     let service: SeederService;
@@ -14,6 +15,7 @@ describe("SeederService", () => {
         customer: { save: jest.fn() },
         order: { save: jest.fn() },
     };
+    const staffUsers = { upsert: jest.fn() };
 
     beforeEach(async () => {
         jest.resetAllMocks();
@@ -25,6 +27,7 @@ describe("SeederService", () => {
                 { provide: getRepositoryToken(Product), useValue: repos.product },
                 { provide: getRepositoryToken(Customer), useValue: repos.customer },
                 { provide: getRepositoryToken(Order), useValue: repos.order },
+                { provide: getRepositoryToken(StaffUser), useValue: staffUsers },
                 { provide: ConfigService, useValue: { get: (key: string) => (key === "CUSTOMER_APP_URL" ? "http://app.test" : undefined) } },
                 { provide: WINSTON_MODULE_PROVIDER, useValue: { info: jest.fn() } },
             ],
@@ -49,5 +52,14 @@ describe("SeederService", () => {
 
         const orders = repos.order.save.mock.calls[0][0] as Order[];
         expect(orders.map((order) => order.claimTokenHash)).toEqual(DEV_CLAIM_TOKENS.map(hashClaimToken));
+    });
+
+    it("upserts the demo staff accounts by login with a working password", async () => {
+        await service.seed();
+
+        const [users, conflictPaths] = staffUsers.upsert.mock.calls[0];
+        expect(conflictPaths).toEqual(["login"]);
+        expect(users.map((user: StaffUser) => user.login)).toEqual(DEV_STAFF_USERS.map((user) => user.login));
+        await expect(verifyPassword(DEV_STAFF_PASSWORD, users[0].passwordHash)).resolves.toBe(true);
     });
 });

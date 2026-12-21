@@ -7,6 +7,7 @@ import { Order } from "../../shared";
 import { issueClaimToken } from "../../shared/utils/claim-token";
 import { buildReceiptUrl, resolveCustomerAppUrl } from "src/config/customer-app-url";
 import QrInfo from "./models/qr-info";
+import { canAccessBranch, StaffPrincipal } from "../auth/staff-principal";
 
 @Injectable()
 export class QrCodeOrderService {
@@ -25,10 +26,10 @@ export class QrCodeOrderService {
      * link stops working. Browsers that already scanned it keep their session until
      * it expires, then have to scan the new receipt.
      */
-    async reissueReceiptQr(id: number): Promise<QrInfo> {
-        const exists = await this.ordersRepository.existsBy({ id });
+    async reissueReceiptQr(actor: StaffPrincipal, id: number): Promise<QrInfo> {
+        const order = await this.ordersRepository.findOne({ where: { id }, relations: { branch: true } });
 
-        if (!exists) {
+        if (!order || !canAccessBranch(actor, order.branch?.id)) {
             throw new NotFoundException(`Order with ID ${id} not found`);
         }
 

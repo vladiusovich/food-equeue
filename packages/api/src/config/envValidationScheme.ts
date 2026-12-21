@@ -16,6 +16,8 @@ const envValidationScheme = Joi.object({
     CUSTOMER_APP_URL: customerAppUrl.required(),
     // How long a delivered/cancelled order stays visible to the customer
     CUSTOMER_SESSION_GRACE_HOURS: Joi.number().min(0).default(3),
+    // How long a staff login lasts (an absolute limit: log in again after it)
+    STAFF_SESSION_TTL_HOURS: Joi.number().positive().default(12),
 
     DB_HOST: Joi.string().required(),
     DB_PORT: Joi.number().required().default(5432),
