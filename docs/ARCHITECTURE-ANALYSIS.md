@@ -1,16 +1,26 @@
 # Food eQueue — Architecture Analysis: Client vs Staff
 
 Date: 2026-07-16
-Context: the customer queue client app already exists; a staff client app and staff API are in progress. Expected scale — dozens of branches, dozens of orders per branch.
+Context (at the time): the customer queue client app already exists; a staff client app and staff API are in progress. Expected scale — dozens of branches, dozens of orders per branch.
 
-> **Update (2026-07-22):** Action item #3 (migrate SQLite → PostgreSQL) has been completed — the API now runs on Postgres, and a root `docker-compose.yml` provisions `postgres` + `api` + `web` together. The rest of this document reflects the state and recommendations as of the original analysis date; items #1, #2, #4, #5 in the action plan below are still open.
+> **Status as of 2026-12-21.** The sections below are the original analysis from 2026-07-16 and are kept as written; this block and "Current state" reflect the repo today.
+>
+> | # | Action item | Status |
+> |---|---|---|
+> | 1 | Guards on staff endpoints | ❌ Open — `/staff/*` and the `/admin` gateway are still unauthenticated |
+> | 2 | Dedicated staff auth boundary | ❌ Open |
+> | 3 | SQLite → PostgreSQL | ✅ Done (2026-07-22) — but still `synchronize: true`, no migrations yet |
+> | 4 | Populate shared types | ❌ Open — there is no `packages/shared`; types are duplicated in `packages/api/src/modules/shared` and `packages/web/src/lib/types` |
+> | 5 | Staff client app | ❌ Not started — the repo has only `packages/api` and `packages/web` |
 
 ## Current state of the project
 
-- **Monorepo (npm workspaces)**: `packages/api` (NestJS 10 + TypeORM + Socket.io) and `packages/web` (SvelteKit 2 / Svelte 5).
-- The API is already logically split into `modules/client`, `modules/staff`, `modules/core`, `modules/shared` — a solid foundation for further separation.
-- **Database — SQLite**, a single file in a Docker volume, deployed on one VPS via Woodpecker CI (`docker compose up`), currently running on a local network (`192.168.100.11`). *(See update above — this has since moved to PostgreSQL.)*
-- **Critical finding**: the `staff` controllers (`staff-orders.controller.ts`, `staff-products.controller.ts`, etc.) currently have **no guards at all** — not a single staff endpoint is protected by authentication/authorization. This isn't an architecture question, it's a hole that needs closing before the staff API goes to production.
+- **Monorepo (npm workspaces)**: `packages/api` (NestJS 10 + TypeORM + Socket.io) and `packages/web` (SvelteKit 2 / Svelte 5, static SPA). No staff client yet.
+- The API is logically split into `modules/client`, `modules/staff`, `modules/core`, `modules/shared` — a solid foundation for further separation.
+- **Database — PostgreSQL 16** in the root `docker-compose.yml`. Schema is managed by TypeORM `synchronize: true` (no migrations), which is risky for production data.
+- **Deployment** — manual `docker compose up -d --build` on the target host; there is currently no CI/CD pipeline. A separate dev stack (`docker-compose.dev.yml`) provides hot reload and an API debugger.
+- **Critical finding (still open)**: the `staff` controllers (`staff-orders.controller.ts`, `staff-products.controller.ts`, `qr-code.order.controller.ts`) have **no guards at all** — not a single staff endpoint is protected by authentication/authorization. Both WebSocket gateways also use CORS `origin: "*"`. This needs closing before the staff API goes to production.
+- The `/admin` gateway emits `staff.orders.updated` to branch rooms but has no handler for clients to join a room, so staff clients currently can't receive these events.
 
 ## 1. Should the staff API and client API be separated?
 
@@ -38,7 +48,7 @@ Since TypeORM is already in use, migrating to Postgres is mostly mechanical (swa
 
 Not needed: NoSQL, sharded/distributed databases (CockroachDB, etc.) — that's a solution for a scale that's still far off, and not worth the operational complexity.
 
-Hosting: either self-hosted Postgres in the same compose setup (since the project is already self-hosted on a VPS) or a managed option (Neon/Supabase/DO Managed Postgres) — managed removes the backup burden given the small team size.
+Hosting: either self-hosted Postgres in the same compose setup (the option that was chosen) or a managed option (Neon/Supabase/DO Managed Postgres) — managed removes the backup burden given the small team size.
 
 ## 3. Which platform should the staff client app be built on?
 
@@ -49,7 +59,7 @@ Reasoning:
 - Based on the description, the staff app is a screen on a tablet/kiosk in the kitchen/register area: it doesn't need native phone APIs (background push, camera as a core feature, etc.) — a browser is enough. A PWA provides offline caching and "add to home screen" without an App Store/Play Store release cycle — for an internal tool this is significantly easier to maintain and update (ship once, every branch gets it immediately).
 - A native app is only justified if a hard requirement emerges: receipt printer/barcode scanner SDK integration, kiosk-lock mode, reliable push while the screen is inactive. None of that is in the requirements yet, so it's not worth paying the native development cost upfront.
 
-Structurally, in the monorepo: either a separate package `packages/staff-web` (a second SvelteKit app) or a route group inside the existing `packages/web`. Given that client and staff have fundamentally different auth models and likely different UX/layout, **a separate package is cleaner** than mixing two different role models under one layout in a single app. Either way, shared types/DTOs must go into `packages/shared` — it's currently empty, and adding a third client will triple the type duplication for order/status models if that isn't fixed first.
+Structurally, in the monorepo: either a separate package `packages/staff-web` (a second SvelteKit app) or a route group inside the existing `packages/web`. Given that client and staff have fundamentally different auth models and likely different UX/layout, **a separate package is cleaner** than mixing two different role models under one layout in a single app. Either way, shared types/DTOs must go into a shared package (`packages/shared`, not created yet), and adding a third client will triple the type duplication for order/status models if that isn't fixed first.
 
 ## Scaling under "dozens of branches × dozens of orders"
 
@@ -60,5 +70,5 @@ That order of magnitude is hundreds to low thousands of orders per day, and perh
 1. Close the guard gap on staff endpoints — this is a security blocker, not an architecture decision.
 2. Introduce a dedicated auth boundary for staff (roles, JWT audience).
 3. ~~Migrate SQLite → Postgres while the data volume is still small — cheap now, only gets more expensive later.~~ **Done (2026-07-22).**
-4. Populate `packages/shared` before starting the third app.
+4. Create and populate `packages/shared` before starting the third app.
 5. Build the staff client as a separate SvelteKit PWA package in the same monorepo.

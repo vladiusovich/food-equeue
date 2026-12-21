@@ -6,8 +6,8 @@ Real-time food order queue system. Customers scan a QR code to track their order
 
 | Layer | Technology |
 |---|---|
-| API | NestJS 10, TypeORM, PostgreSQL, Socket.io, Passport JWT |
-| Web | SvelteKit 2 (Svelte 5 runes, `adapter-static` — client-rendered SPA), Tailwind CSS 4, Axios, socket.io-client |
+| API | NestJS 10, TypeORM, PostgreSQL 16, Socket.io, Passport JWT, `@nestjs/event-emitter`, `@nestjs/schedule`, winston, qrcode, Joi (env validation) |
+| Web | SvelteKit 2 (Svelte 5 runes, `adapter-static` — client-rendered SPA), Tailwind CSS 4, Skeleton UI, Lucide icons, Axios + `axios-cache-interceptor`, socket.io-client |
 | Monorepo | npm workspaces |
 | Local/full-stack run | `docker-compose.yml` (postgres + api + web), `docker-compose.dev.yml` (dev override: hot reload + debugger) |
 
@@ -26,7 +26,9 @@ food-equeue/
 └── .vscode/launch.json      # "Docker: Attach to API" debug config
 ```
 
-The API is organized into `modules/client` (customer-facing, JWT-protected), `modules/staff` (kitchen/counter operations), and `modules/core` (shared domain entities like branches).
+The API is organized into `modules/client` (customer-facing, JWT-protected), `modules/staff` (kitchen/counter operations), `modules/core` (branches, order execution-time calculator, dev seeder) and `modules/shared` (TypeORM entities, domain events). See [`packages/api/README.md`](packages/api/README.md) and [`packages/web/README.md`](packages/web/README.md) for per-package details.
+
+> ⚠️ **Security status:** the `/staff/*` endpoints and the `/admin` WebSocket namespace have **no authentication**, and both gateways allow CORS from any origin. Don't expose the API publicly until staff auth is in place (see [`docs/ARCHITECTURE-ANALYSIS.md`](docs/ARCHITECTURE-ANALYSIS.md)). Also, TypeORM runs with `synchronize: true` and there are no migrations — schema changes are applied automatically on startup and can drop data.
 
 ## Getting Started
 
@@ -91,7 +93,7 @@ How it works / notes:
 - Images are built from the `dev` stage of each Dockerfile (dependencies only, no build); sources are bind-mounted, `node_modules` lives in an anonymous volume so the container keeps its own Linux install. `dev-build` passes `-V` so a rebuilt image gets fresh `node_modules`.
 - File watching uses polling (`packages/api/tsconfig.dev.json`, `CHOKIDAR_USEPOLLING` in `packages/web/vite.config.ts`) — Docker Desktop bind mounts on Windows don't forward file-change events.
 - The dev stack is a separate compose project (`food-equeue-dev`) with its own database, so it never touches prod data. Both stacks publish ports 3000 and 5432 — stop one before starting the other.
-- `PUBLIC_*` variables are read at runtime by `vite dev`, so in dev they don't require a rebuild. `CLIENT_APP_URL` defaults to `http://localhost:5173` (override with `DEV_CLIENT_APP_URL`), so QR codes point at the dev server.
+- `PUBLIC_*` variables are read at runtime by `vite dev`, so in dev they don't require a rebuild. `CLIENT_APP_URL` defaults to `http://localhost:5173/authorize` (override with `DEV_CLIENT_APP_URL`), so QR codes point at the dev server.
 - The debugger attaches after startup: breakpoints in `main.ts` or the seeder won't hit. It re-attaches automatically after each watch restart.
 - Reset the dev database: `docker-run.cmd dev-down`, then `docker volume rm food-equeue-dev_postgres_data`.
 
@@ -105,15 +107,15 @@ npm install
 
 Configure environment:
 
-- API: copy `packages/api/.example.env` to `packages/api/.env` and fill in the values (see table below). Requires a reachable Postgres instance — either point `DB_HOST`/`DB_PORT` at the `postgres` service from `docker compose up postgres`, or use your own.
-- Web: create `packages/web/.env` with `PUBLIC_FOOD_SERVER_URL` (API URL) and `PUBLIC_FOOD_SERVER_SOCKET_URL` (API URL + `/customers`).
+- API: copy `packages/api/.example.env` to `packages/api/.env` (see table below). It needs a reachable Postgres — the simplest is the compose one: `docker compose up -d postgres` (credentials from the root `.env`, which the example's `DB_*` values already match).
+- Web: create `packages/web/.env` with `PUBLIC_FOOD_SERVER_URL=http://localhost:3000` and `PUBLIC_FOOD_SERVER_SOCKET_URL=http://localhost:3000/customers`.
 
 | Variable | Description |
 |---|---|
-| `PORT` | API port (default `3002`) |
-| `IS_DEV` | Enables dev-mode behavior (also runs the DB seeder) |
-| `IS_LOCAL_NETWORK_DEPLOY` | Serves the API for LAN access (kiosk/tablet use) |
-| `CLIENT_APP_URL` | Public URL of the web client |
+| `PORT` | API port (default `3000`) |
+| `IS_DEV` | Dev mode: runs the DB seeder on startup and returns the plain URL alongside QR codes |
+| `IS_LOCAL_NETWORK_DEPLOY` | Together with `IS_DEV=true`, QR codes point to `CLIENT_APP_LOCAL_NETWORK_URL` (testing from a phone on the LAN) |
+| `CLIENT_APP_URL` | Web client's authorize page, e.g. `http://localhost:5173/authorize` — QR codes link to `<url>?hash=...` |
 | `CLIENT_APP_LOCAL_NETWORK_URL` | LAN URL of the web client |
 | `JWT_SECRET` | Secret for customer access tokens |
 | `JWT_EXPIRES_IN` | Access token TTL (e.g. `3600s`) |
@@ -127,7 +129,7 @@ npm run dev:api     # API only
 npm run dev:web     # web only
 ```
 
-The API starts on <http://localhost:3002> (or the LAN IP if `IS_LOCAL_NETWORK_DEPLOY=true`).
+The API starts on <http://localhost:3000>, the web dev server on <http://localhost:5173>.
 
 ## Scripts
 
@@ -149,6 +151,15 @@ Package-specific scripts (build, lint, test) live in `packages/api/package.json`
 | Client — Auth | `POST /customer/auth/identify` |
 | Client — Customer | `POST /customer/order` (JWT) |
 | Client — Orders | `GET /orders`, `GET /orders/customer` (JWT) |
+
+### WebSockets (Socket.io)
+
+| Namespace | Client → server | Server → client | Notes |
+|---|---|---|---|
+| `/customers` | `customer.user.join` `{ branchId }` — joins room `branch:<id>` | `customer.orders.updated` | Used by the web app |
+| `/admin` | — | `staff.orders.updated` | For the future staff app; no join handler yet, so clients don't receive branch events |
+
+Events are triggered by order created/updated domain events (`@nestjs/event-emitter`).
 
 A Postman collection covering all endpoints is available in the team workspace ("Food eQueue").
 
