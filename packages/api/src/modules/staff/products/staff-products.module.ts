@@ -1,9 +1,9 @@
 import { Module } from "@nestjs/common";
 import { TypeOrmModule } from "@nestjs/typeorm";
-import { Order, Product, Customer } from "src/modules/shared";
+import { Order, Product, Customer } from "@/shared";
 import { StaffProductsController } from "./staff-products.controller";
-import { StaffProductsService } from "./staff-products.service";
-import { StaffAuthModule } from "../auth/staff-auth.module";
+import { StaffProductsService } from "./services/staff-products.service";
+import { StaffAuthModule } from "@/modules/staff/auth/staff-auth.module";
 
 @Module({
     imports: [

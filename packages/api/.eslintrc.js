@@ -21,5 +21,16 @@ module.exports = {
         "@typescript-eslint/explicit-function-return-type": "off",
         "@typescript-eslint/explicit-module-boundary-types": "off",
         "@typescript-eslint/no-explicit-any": "off",
+        // Folder layout rules: see "Structure" in README.md
+        "no-restricted-imports": [
+            "error",
+            {
+                patterns: [
+                    { group: ["../../*"], message: "This leaves the module's folder: import through the @/ alias." },
+                    { group: ["src/*"], message: "Use the @/ alias (@/modules/..., @/config/...)." },
+                    { group: ["@/shared/*"], message: 'Import from "@/shared" (its index), not from its files.' },
+                ],
+            },
+        ],
     },
 };

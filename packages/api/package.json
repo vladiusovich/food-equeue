@@ -81,7 +81,7 @@
         ],
         "coverageDirectory": "../coverage",
         "moduleNameMapper": {
-            "^src/(.*)$": "<rootDir>/$1"
+            "^@/(.*)$": "<rootDir>/$1"
         },
         "testEnvironment": "node"
     }

@@ -13,15 +13,15 @@ import { NestFactory } from "@nestjs/core";
 import { ConfigModule } from "@nestjs/config";
 import { createInterface } from "readline";
 import { DataSource } from "typeorm";
-import envValidationScheme from "src/config/envValidationScheme";
-import { DbModule } from "src/config/db.module";
-import { StaffSession, StaffUser } from "src/modules/shared";
-import { hashPassword, PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from "src/modules/staff/auth/password";
-import { LOGIN_PATTERN, normalizeLogin } from "src/modules/staff/auth/login";
+import { envValidationSchema } from "@/config/env.validation";
+import { DatabaseModule } from "@/infrastructure/database/database.module";
+import { StaffSession, StaffUser } from "@/shared";
+import { hashPassword, PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from "@/modules/staff/auth/credentials/password";
+import { LOGIN_PATTERN, normalizeLogin } from "@/modules/staff/auth/credentials/login";
 
 // Only config and the DB: AppModule would also start cron jobs, socket gateways, etc.
 @Module({
-    imports: [ConfigModule.forRoot({ envFilePath: ".env", isGlobal: true, validationSchema: envValidationScheme }), DbModule],
+    imports: [ConfigModule.forRoot({ envFilePath: ".env", isGlobal: true, validationSchema: envValidationSchema }), DatabaseModule],
 })
 class CreateAdminModule {}
 

@@ -4,9 +4,9 @@ import request from "supertest";
 import { AddressInfo } from "net";
 import { io } from "socket.io-client";
 import { DataSource } from "typeorm";
-import { AppModule } from "../src/app.module";
-import { Branch, StaffSession, StaffUser } from "../src/modules/shared";
-import { hashPassword } from "../src/modules/staff/auth/password";
+import { AppModule } from "@/app.module";
+import { Branch, StaffSession, StaffUser } from "@/shared";
+import { hashPassword } from "@/modules/staff/auth/credentials/password";
 
 const PASSWORD = "e2e-password";
 

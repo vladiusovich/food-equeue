@@ -1,32 +1,32 @@
 import { Body, Controller, Get, Post, Put, Query } from "@nestjs/common";
-import { OrdersStaffService } from "./staff-orders.service";
-import CreateOrderRequest, { createOrderSchema } from "./models/requests/create-order.request";
-import UpdateOrderRequest, { updateOrderSchema } from "./models/requests/update-order.request";
-import FindOrderRequest, { findOrderSchema } from "./models/requests/find-order.request";
-import { JoiValidationPipe } from "src/modules/shared/pipes/joi-validation.pipe";
-import { CurrentStaff, RequirePermissions, StaffAuth } from "../auth/staff-auth.decorators";
-import { StaffPrincipal } from "../auth/staff-principal";
+import { StaffOrdersService } from "./services/staff-orders.service";
+import { CreateOrderDto, createOrderSchema } from "./dto/create-order.dto";
+import { UpdateOrderDto, updateOrderSchema } from "./dto/update-order.dto";
+import { FindOrdersDto, findOrdersSchema } from "./dto/find-orders.dto";
+import { JoiValidationPipe } from "@/shared";
+import { CurrentStaff, RequirePermissions, StaffAuth } from "@/modules/staff/auth/decorators/staff-auth.decorators";
+import { StaffPrincipal } from "@/modules/staff/auth/access/staff-principal";
 
 /** Orders of the user's branch (every branch for global roles). */
 @Controller("staff")
 @StaffAuth("orders.read")
-export class OrdersStaffController {
-    constructor(private readonly ordersService: OrdersStaffService) {}
+export class StaffOrdersController {
+    constructor(private readonly ordersService: StaffOrdersService) {}
 
     @Get("/orders")
-    async find(@CurrentStaff() actor: StaffPrincipal, @Query(new JoiValidationPipe(findOrderSchema)) request: FindOrderRequest) {
+    async find(@CurrentStaff() actor: StaffPrincipal, @Query(new JoiValidationPipe(findOrdersSchema)) request: FindOrdersDto) {
         return await this.ordersService.find(actor, request);
     }
 
     @Post("/orders")
     @RequirePermissions("orders.write")
-    async create(@CurrentStaff() actor: StaffPrincipal, @Body(new JoiValidationPipe(createOrderSchema)) order: CreateOrderRequest) {
+    async create(@CurrentStaff() actor: StaffPrincipal, @Body(new JoiValidationPipe(createOrderSchema)) order: CreateOrderDto) {
         return await this.ordersService.create(actor, order);
     }
 
     @Put("/orders")
     @RequirePermissions("orders.write")
-    async update(@CurrentStaff() actor: StaffPrincipal, @Body(new JoiValidationPipe(updateOrderSchema)) order: UpdateOrderRequest) {
+    async update(@CurrentStaff() actor: StaffPrincipal, @Body(new JoiValidationPipe(updateOrderSchema)) order: UpdateOrderDto) {
         return await this.ordersService.update(actor, order);
     }
 }
