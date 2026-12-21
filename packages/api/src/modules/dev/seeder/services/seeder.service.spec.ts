@@ -1,9 +1,8 @@
 import { Test, TestingModule } from "@nestjs/testing";
 import { getRepositoryToken } from "@nestjs/typeorm";
 import { WINSTON_MODULE_PROVIDER } from "nest-winston";
-import { Order, Customer, Product, Branch, StaffUser } from "@/shared";
+import { Order, Customer, Product, Branch, StaffUser, hashClaimToken } from "@/shared";
 import { ConfigService } from "@nestjs/config";
-import { hashClaimToken } from "@/shared";
 import { verifyPassword } from "@/modules/staff/auth/credentials/password";
 import { DEV_CLAIM_TOKENS, DEV_STAFF_PASSWORD, DEV_STAFF_USERS, SeederService } from "./seeder.service";
 

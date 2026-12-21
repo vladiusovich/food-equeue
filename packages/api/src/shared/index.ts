@@ -11,6 +11,7 @@ export type { StatusType } from "./types/order-status.type";
 export type { QueueStatus } from "./types/queue-status.type";
 
 export { ORDER_EVENTS } from "./events/order.events";
+export type { ExecutionTimeChangedEvent, OrderChangedEvent } from "./events/order.events";
 export { STAFF_ACCESS_EVENTS } from "./events/staff-access.events";
 export type { StaffAccessChangedEvent } from "./events/staff-access.events";
 

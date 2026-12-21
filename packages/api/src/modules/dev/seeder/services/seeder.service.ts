@@ -1,11 +1,10 @@
 import { Inject, Injectable } from "@nestjs/common";
-import { Order, Customer, Product, Branch, StaffUser } from "@/shared";
+import { Order, Customer, Product, Branch, StaffUser, hashClaimToken } from "@/shared";
 import { InjectRepository } from "@nestjs/typeorm";
 import { Repository } from "typeorm";
 import { WINSTON_MODULE_PROVIDER } from "nest-winston";
 import { Logger } from "winston";
 import { ConfigService } from "@nestjs/config";
-import { hashClaimToken } from "@/shared";
 import { buildReceiptUrl, resolveCustomerAppUrl } from "@/config/customer-app-url";
 import { hashPassword } from "@/modules/staff/auth/credentials/password";
 import type { StaffRole } from "@/modules/staff/auth/access/roles";

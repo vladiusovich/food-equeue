@@ -1352,7 +1352,12 @@
                     "name": "Get branch",
                     "request": {
                         "method": "GET",
-                        "header": [],
+                        "header": [
+                            {
+                                "key": "Cookie",
+                                "value": "eq_session={{claimToken}}"
+                            }
+                        ],
                         "url": {
                             "raw": "{{baseUrl}}/branches?id={{branchId}}",
                             "host": [
@@ -1368,7 +1373,7 @@
                                 }
                             ]
                         },
-                        "description": "Branch name, address and description. `id` is required (`400` without it)."
+                        "description": "The branch of the scanned order (customer session). `id` is optional; another branch's id answers `404`, no session `401`."
                     },
                     "protocolProfileBehavior": {
                         "disableCookies": true

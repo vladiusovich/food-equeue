@@ -1,14 +1,11 @@
 import { Module } from "@nestjs/common";
-import { TypeOrmModule } from "@nestjs/typeorm";
-import { Order } from "@/shared";
-import { CustomersGateway } from "./gateways/customers.gateway";
-import { CustomerOrdersService } from "./services/customer-orders.service";
-import { CustomerOrdersListener } from "./listeners/customer-orders.listener";
+import { OrdersModule } from "@/modules/orders/orders.module";
 import { CustomerSessionModule } from "@/modules/customer/session/customer-session.module";
+import { CustomersGateway } from "./gateways/customers.gateway";
+import { CustomerOrdersListener } from "./listeners/customer-orders.listener";
 
 @Module({
-    imports: [TypeOrmModule.forFeature([Order]), CustomerSessionModule],
-    providers: [CustomersGateway, CustomerOrdersService, CustomerOrdersListener],
-    exports: [CustomersGateway],
+    imports: [OrdersModule, CustomerSessionModule],
+    providers: [CustomersGateway, CustomerOrdersListener],
 })
 export class CustomerNotificationsModule {}

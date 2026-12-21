@@ -7,6 +7,7 @@ import { DataSource } from "typeorm";
 import { AppModule } from "@/app.module";
 import { Branch, StaffSession, StaffUser } from "@/shared";
 import { hashPassword } from "@/modules/staff/auth/credentials/password";
+import { ExecutionTimeTask } from "@/modules/orders/tasks/execution-time.task";
 
 const PASSWORD = "e2e-password";
 
@@ -27,6 +28,13 @@ describe("API (e2e)", () => {
 
     const createOrder = (cookie: string, body: object = { products: [] }) =>
         request(server).post("/staff/orders").set("Cookie", cookie).send(body).expect(201);
+
+    /** Opens the receipt link of a created order and returns the `eq_session=...` cookie. */
+    const claimReceipt = async (receiptUrl: string): Promise<string> => {
+        const res = await request(server).get(`/r/${receiptUrl.split("/").pop()}`).expect(302);
+
+        return (res.headers["set-cookie"] as unknown as string[])[0].split(";")[0];
+    };
 
     beforeAll(async () => {
         const moduleFixture: TestingModule = await Test.createTestingModule({
@@ -66,10 +74,6 @@ describe("API (e2e)", () => {
 
     afterAll(async () => {
         await app.close();
-    });
-
-    it("GET /branches without ?id is rejected by validation", () => {
-        return request(server).get("/branches").expect(400);
     });
 
     describe("staff auth", () => {
@@ -246,6 +250,7 @@ describe("API (e2e)", () => {
     describe("customer flow", () => {
         it("customer endpoints reject requests without a session", async () => {
             await request(server).get("/orders").expect(401);
+            await request(server).get("/branches").query({ id: 1 }).expect(401);
             await request(server).get("/customer/order").expect(401);
             await request(server).get("/customer/order").set("Cookie", "eq_session=forged").expect(401);
         });
@@ -283,6 +288,22 @@ describe("API (e2e)", () => {
                 .query({ id: created.body.id })
                 .expect(200);
             expect(staffList.body[0].claimTokenHash).toBeUndefined();
+        });
+
+        it("a customer sees only their own branch: its queue and its details", async () => {
+            const own = await createOrder(cashier1Cookie);
+            const other = await createOrder(cashier2Cookie);
+            const cookie = await claimReceipt(own.body.receiptUrl);
+
+            const queue = await request(server).get("/orders").set("Cookie", cookie).expect(200);
+            const listed = [...queue.body.inProgress, ...queue.body.ready];
+            expect(listed).toContain(String(own.body.id));
+            expect(listed).not.toContain(String(other.body.id));
+
+            const branch = await request(server).get("/branches").set("Cookie", cookie).query({ id: 1 }).expect(200);
+            expect(branch.body).toMatchObject({ id: 1, name: "e2e branch 1" });
+            await request(server).get("/branches").set("Cookie", cookie).expect(200);
+            await request(server).get("/branches").set("Cookie", cookie).query({ id: 2 }).expect(404);
         });
 
         it("reissuing the QR invalidates the printed receipt", async () => {
@@ -332,6 +353,44 @@ describe("API (e2e)", () => {
             const token = created.body.receiptUrl.split("/").pop();
 
             await expect(connect("customers", `eq_session=${token}`)).resolves.toBe("connected");
+        });
+
+        /** The first `event` payload one socket gets within 1.5 s ("nothing" otherwise). */
+        const firstPush = (namespace: string, cookie: string, event: string) =>
+            connect(namespace, cookie, async (socket) => {
+                const pushed = new Promise<string>((resolve) => {
+                    socket.on(event, (payload: unknown) => resolve(JSON.stringify(payload)));
+                    setTimeout(() => resolve("nothing"), 1500);
+                });
+                // Wait until the socket is in its rooms before the push is triggered
+                await new Promise((resolve) => setTimeout(resolve, 200));
+                return pushed;
+            });
+
+        it("/customers pushes a branch's queue only to that branch", async () => {
+            const branch1Cookie = await claimReceipt((await createOrder(cashier1Cookie)).body.receiptUrl);
+            const branch2Order = await createOrder(cashier2Cookie);
+            const branch2Cookie = await claimReceipt(branch2Order.body.receiptUrl);
+
+            const branch1 = firstPush("customers", branch1Cookie, "customer.orders.updated");
+            const branch2 = firstPush("customers", branch2Cookie, "customer.orders.updated");
+            await new Promise((resolve) => setTimeout(resolve, 300));
+            const created = await createOrder(cashier1Cookie);
+
+            const branch1Queue = JSON.parse(await branch1);
+            expect(branch1Queue.inProgress).toContain(String(created.body.id));
+            expect(branch1Queue.inProgress).not.toContain(String(branch2Order.body.id));
+            await expect(branch2).resolves.toBe("nothing");
+        });
+
+        it("/customers gets the execution time of its branch", async () => {
+            const cookie = await claimReceipt((await createOrder(cashier1Cookie)).body.receiptUrl);
+
+            const pushed = firstPush("customers", cookie, "customer.orders.executionTimeChanged");
+            await new Promise((resolve) => setTimeout(resolve, 300));
+            await app.get(ExecutionTimeTask).publishExecutionTimes();
+
+            expect(Number(await pushed)).toBeGreaterThan(0);
         });
 
         it("/admin needs a staff session", async () => {

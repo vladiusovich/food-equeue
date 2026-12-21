@@ -1,12 +1,12 @@
 import { Module } from "@nestjs/common";
-import { BranchesController } from "./branches.controller";
-import { BranchesService } from "./services/branches.service";
 import { TypeOrmModule } from "@nestjs/typeorm";
-import { Branch, Order } from "@/shared";
+import { Branch } from "@/shared";
+import { BranchesService } from "./services/branches.service";
 
+/** Branch lookups for the customer and staff sides; the HTTP routes live with them. */
 @Module({
-    imports: [TypeOrmModule.forFeature([Branch, Order])],
-    controllers: [BranchesController],
+    imports: [TypeOrmModule.forFeature([Branch])],
     providers: [BranchesService],
+    exports: [BranchesService],
 })
 export class BranchesModule {}

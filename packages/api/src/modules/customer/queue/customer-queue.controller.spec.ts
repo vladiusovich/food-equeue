@@ -1,12 +1,12 @@
 import { Test, TestingModule } from "@nestjs/testing";
 import { CustomerQueueController } from "./customer-queue.controller";
-import { CustomerQueueService } from "./services/customer-queue.service";
+import { OrdersQueueService } from "@/modules/orders/services/orders-queue.service";
 import { CustomerSessionService } from "@/modules/customer/session/services/customer-session.service";
 
 describe("CustomerQueueController", () => {
     let controller: CustomerQueueController;
-    const ordersService = {
-        getOrdersStatus: jest.fn(),
+    const ordersQueueService = {
+        getQueueStatus: jest.fn(),
     };
 
     beforeEach(async () => {
@@ -15,7 +15,7 @@ describe("CustomerQueueController", () => {
         const module: TestingModule = await Test.createTestingModule({
             controllers: [CustomerQueueController],
             providers: [
-                { provide: CustomerQueueService, useValue: ordersService },
+                { provide: OrdersQueueService, useValue: ordersQueueService },
                 // required by CustomerSessionGuard
                 { provide: CustomerSessionService, useValue: { resolve: jest.fn() } },
             ],
@@ -24,10 +24,11 @@ describe("CustomerQueueController", () => {
         controller = module.get<CustomerQueueController>(CustomerQueueController);
     });
 
-    it("returns the orders status from the service", async () => {
-        const status = { inProgress: [], ready: [] };
-        ordersService.getOrdersStatus.mockResolvedValue(status);
+    it("returns the queue of the session's branch only", async () => {
+        const status = { inProgress: ["3"], ready: [] };
+        ordersQueueService.getQueueStatus.mockResolvedValue(status);
 
-        await expect(controller.getOrdersStatus()).resolves.toBe(status);
+        await expect(controller.getQueueStatus({ orderId: 3, branchId: 2 })).resolves.toBe(status);
+        expect(ordersQueueService.getQueueStatus).toHaveBeenCalledWith(2);
     });
 });

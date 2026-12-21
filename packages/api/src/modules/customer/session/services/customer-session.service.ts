@@ -2,8 +2,7 @@ import { Inject, Injectable } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { InjectRepository } from "@nestjs/typeorm";
 import { Repository } from "typeorm";
-import { Order } from "@/shared";
-import { hashClaimToken } from "@/shared";
+import { Order, hashClaimToken } from "@/shared";
 import { useSecureCookies } from "@/config/customer-app-url";
 import { CustomerSession } from "../types/customer-session.types";
 

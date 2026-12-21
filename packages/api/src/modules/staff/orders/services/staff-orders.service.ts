@@ -6,10 +6,9 @@ import { WINSTON_MODULE_PROVIDER } from "nest-winston";
 import { Logger } from "winston";
 import { EventEmitter2 } from "@nestjs/event-emitter";
 import { CreateOrderDto } from "../dto/create-order.dto";
-import { Order, Customer, Product, Branch } from "@/shared";
+import { Order, Customer, Product, Branch, ORDER_EVENTS, OrderChangedEvent, issueClaimToken } from "@/shared";
 import { UpdateOrderDto } from "../dto/update-order.dto";
 import { FindOrdersDto } from "../dto/find-orders.dto";
-import { issueClaimToken } from "@/shared";
 import { buildReceiptUrl, resolveCustomerAppUrl } from "@/config/customer-app-url";
 import { canAccessBranch, resolveTargetBranchId, restrictedBranchId, StaffPrincipal } from "@/modules/staff/auth/access/staff-principal";
 
@@ -90,11 +89,11 @@ export class StaffOrdersService {
 
         this.logger.info(`Order created successfully: ${createdOrder.id}`);
 
-        // Keep the token hash out of events and responses.
+        // Keep the token hash out of the response.
         const order: Order = { ...createdOrder };
         delete order.claimTokenHash;
 
-        this.eventEmitter.emit("order.created", order);
+        this.eventEmitter.emit(ORDER_EVENTS.CREATED, { orderId: order.id, branchId: branch.id } satisfies OrderChangedEvent);
 
         return {
             ...order,
@@ -126,7 +125,7 @@ export class StaffOrdersService {
             deliveredAt: order.status === "delivered" ? new Date() : undefined,
         });
 
-        this.eventEmitter.emit("order.updated", { ...toUpdateOrder, updatedOrder });
+        this.eventEmitter.emit(ORDER_EVENTS.UPDATED, { orderId: toUpdateOrder.id, branchId: toUpdateOrder.branch.id } satisfies OrderChangedEvent);
 
         return updatedOrder;
     }

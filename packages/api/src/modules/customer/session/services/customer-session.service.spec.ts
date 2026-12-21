@@ -1,7 +1,6 @@
 import { ConfigService } from "@nestjs/config";
 import { Repository } from "typeorm";
-import { Order } from "@/shared";
-import { hashClaimToken } from "@/shared";
+import { Order, hashClaimToken } from "@/shared";
 import { CustomerSessionService } from "./customer-session.service";
 
 const HOUR = 60 * 60 * 1000;

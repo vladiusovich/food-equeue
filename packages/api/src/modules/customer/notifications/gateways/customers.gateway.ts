@@ -9,11 +9,10 @@ import { Namespace, Socket } from "socket.io";
 import { WINSTON_MODULE_PROVIDER } from "nest-winston";
 import { Logger } from "winston";
 import { Inject } from "@nestjs/common";
-import { createRoute } from "@/shared";
+import { createRoute, readCookie } from "@/shared";
 import { ROOMS } from "../constants/customer-socket.constants";
 import { CustomerSessionService } from "@/modules/customer/session/services/customer-session.service";
 import { CustomerSession } from "@/modules/customer/session/types/customer-session.types";
-import { readCookie } from "@/shared";
 import { SESSION_COOKIE } from "@/modules/customer/session/cookies/customer-session.cookie";
 
 type CustomerSocket = Socket & { data: { session?: CustomerSession } };

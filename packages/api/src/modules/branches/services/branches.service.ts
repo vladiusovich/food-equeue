@@ -1,30 +1,16 @@
-import { Inject, Injectable, NotFoundException } from "@nestjs/common";
+import { Injectable } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
 import { Repository } from "typeorm";
-import { WINSTON_MODULE_PROVIDER } from "nest-winston";
-import { Logger } from "winston";
-import { Branch, Order } from "@/shared";
+import { Branch } from "@/shared";
 
 @Injectable()
 export class BranchesService {
     constructor(
-        @InjectRepository(Order)
-        private ordersRepository: Repository<Order>,
-
-        @Inject(WINSTON_MODULE_PROVIDER)
-        private readonly logger: Logger,
+        @InjectRepository(Branch)
+        private readonly branchesRepository: Repository<Branch>,
     ) {}
 
-    async getBranch(orderId: number): Promise<Branch> {
-        const order = await this.ordersRepository.findOne({
-            where: { id: orderId },
-            relations: ["branch"],
-        });
-
-        if (!order) {
-            throw new NotFoundException(`Cannot find order with id: ${orderId}`);
-        }
-
-        return order?.branch;
+    findById(id: number): Promise<Branch | null> {
+        return this.branchesRepository.findOneBy({ id });
     }
 }

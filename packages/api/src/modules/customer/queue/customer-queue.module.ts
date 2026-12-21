@@ -1,13 +1,10 @@
 import { Module } from "@nestjs/common";
-import { CustomerQueueController } from "./customer-queue.controller";
-import { CustomerQueueService } from "./services/customer-queue.service";
-import { Order } from "@/shared";
-import { TypeOrmModule } from "@nestjs/typeorm";
+import { OrdersModule } from "@/modules/orders/orders.module";
 import { CustomerSessionModule } from "@/modules/customer/session/customer-session.module";
+import { CustomerQueueController } from "./customer-queue.controller";
 
 @Module({
-    imports: [TypeOrmModule.forFeature([Order]), CustomerSessionModule],
+    imports: [OrdersModule, CustomerSessionModule],
     controllers: [CustomerQueueController],
-    providers: [CustomerQueueService],
 })
 export class CustomerQueueModule {}

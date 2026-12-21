@@ -26,7 +26,7 @@ food-equeue/
 └── .vscode/launch.json      # "Docker: Attach to API" debug config
 ```
 
-The API is organized into `modules/client` (customer-facing, protected by the receipt session cookie), `modules/staff` (kitchen/counter operations, staff login), `modules/core` (branches, order execution-time calculator, dev seeder) and `modules/shared` (TypeORM entities, domain events). See [`packages/api/README.md`](packages/api/README.md) and [`packages/web/README.md`](packages/web/README.md) for per-package details.
+The API is organized into `modules/customer` (customer-facing, protected by the receipt session cookie), `modules/staff` (kitchen/counter operations, staff login), the domain modules `modules/orders` (branch queue, execution time) and `modules/branches`, `modules/dev/seeder` (demo data) and `src/shared` (TypeORM entities, domain events). See [`packages/api/README.md`](packages/api/README.md) and [`packages/web/README.md`](packages/web/README.md) for per-package details.
 
 **Auth in short:** customers are identified by the receipt they scanned (session cookie, see [Customer flow](#customer-flow-receipt-qr)); staff log in with a login and password (see [Staff auth](#staff-auth)).
 
@@ -58,7 +58,7 @@ This builds and starts three containers:
 Notes:
 
 - The web app has no build-time config: it calls the API through its own origin (`/api`, `/socket.io`), which is what lets the receipt session cookie work. Customers should only ever use the web URL; the API port is published for staff tools and debugging.
-- `SEED_DEMO_DATA=true` in `.env` runs the database seeder on API startup (demo branches/products/orders and the demo staff accounts — see `packages/api/src/modules/core/seeder/seeder.service.ts`). It upserts rows with fixed ids and creates an `admin` with a publicly known password, so use it only on a throwaway database that isn't reachable from outside.
+- `SEED_DEMO_DATA=true` in `.env` runs the database seeder on API startup (demo branches/products/orders and the demo staff accounts — see `packages/api/src/modules/dev/seeder/services/seeder.service.ts`). It upserts rows with fixed ids and creates an `admin` with a publicly known password, so use it only on a throwaway database that isn't reachable from outside.
 
 On Windows the same is available via `docker-run.cmd prod-build` / `prod` / `prod-down`.
 
@@ -160,11 +160,11 @@ Package-specific scripts (build, lint, test) live in `packages/api/package.json`
 | Staff — Orders | `GET/POST/PUT /staff/orders` — own branch only for branch roles (`POST` returns `receiptUrl` for the receipt QR) |
 | Staff — Products | `GET/POST/PUT/DELETE /staff/products` — changes are admin-only |
 | Staff — QR Code | `POST /staff/orders/qr-code?orderId=` — reissues the receipt token (the old QR stops working), returns `{ url, qrCode }` |
-| Branches | `GET /branches?id=<id>` |
-| Client — Receipt | `GET /r/:token` — receipt QR target: sets the session cookie, `302` to `/order` (or `/scan-error`) |
-| Client — Session | `DELETE /customer/session` — forget the receipt |
-| Client — Customer | `GET /customer/order` (session) |
-| Client — Orders | `GET /orders` (session) |
+| Customer — Receipt | `GET /r/:token` — receipt QR target: sets the session cookie, `302` to `/order` (or `/scan-error`) |
+| Customer — Session | `DELETE /customer/session` — forget the receipt |
+| Customer — Order | `GET /customer/order` (session) |
+| Customer — Queue | `GET /orders` (session) — order numbers of the customer's branch only |
+| Customer — Branch | `GET /branches[?id=<id>]` (session) — the scanned order's branch; another `id` → `404` |
 
 #### Customer flow (receipt QR)
 
@@ -185,7 +185,7 @@ Staff log in with a login and password. `POST /staff/auth/login` sets the `eq_st
 | `manager` | own branch | the branch's orders; the branch's `staff` accounts (hire, rename, reset password, deactivate) |
 | `staff` | own branch | the branch's orders (create, change status, reissue the receipt QR); read products |
 
-- **Roles are data in one file**: [`modules/staff/auth/roles.ts`](packages/api/src/modules/staff/auth/roles.ts) maps each role to permissions, a scope and the roles it may assign; code only checks permissions. A new role (say `cook`) is one entry there; the DB stores the role as a string.
+- **Roles are data in one file**: [`modules/staff/auth/access/roles.ts`](packages/api/src/modules/staff/auth/access/roles.ts) maps each role to permissions, a scope and the roles it may assign; code only checks permissions. A new role (say `cook`) is one entry there; the DB stores the role as a string.
 - **Branch**: branch-scoped users have exactly one `branchId`; everything they read or create is limited to it. Moving someone is `PATCH /staff/users/:id` `{ "branchId": 2 }` (admin): it applies to their next request without logging in again, and their sockets reconnect into the new branch.
 - **Who manages whom**: you only manage accounts whose role you could assign, so managers can't touch other managers or admins. Nobody changes their own role, status or password through `/staff/users` (own password: `POST /staff/auth/password`, which needs the current one).
 - **First admin**: the dev seeder creates `admin` / `manager1` / `staff1` (branch 1) / `staff2` (branch 2), all with password `dev-password`. On any other database use the CLI, which creates an admin or makes an existing account an admin with a new password (also for recovery):

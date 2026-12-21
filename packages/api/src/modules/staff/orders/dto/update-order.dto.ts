@@ -1,6 +1,5 @@
 import Joi from "joi";
-import { StatusType } from "@/shared";
-import { ORDER_STATUSES } from "@/shared";
+import { StatusType, ORDER_STATUSES } from "@/shared";
 
 export class UpdateOrderDto {
     id: number;
