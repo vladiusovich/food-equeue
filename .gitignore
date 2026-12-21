@@ -22,3 +22,6 @@ Thumbs.db
 vite.config.js.timestamp-*
 vite.config.ts.timestamp-*
 /packages/api/.env
+
+# Personal learning notes (not part of the project docs)
+/docs/.learning/
