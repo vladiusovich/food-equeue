@@ -46,6 +46,6 @@ That requires the API to be on the app's origin: nginx (`nginx.conf`) and the vi
 
 | Script | Description |
 |---|---|
-| `npm run dev` | Vite dev server (port 5173) |
+| `npm run dev` | Vite dev server (port 5173; the Docker dev stack publishes it on 5000) |
 | `npm run build` / `preview` | Static build to `build/` / preview it |
 | `npm run check` | `svelte-check` type checking |

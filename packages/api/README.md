@@ -46,10 +46,11 @@ Native run needs `packages/api/.env` (copy from [`.example.env`](.example.env)) 
 
 ## Tests
 
-- **Unit** (`npm run test`, `src/**/*.spec.ts`): no DB, dependencies are mocked. Cover the execution-time calculator, the seeder and `OrdersController`.
-- **E2E** (`npm run test:e2e`, `test/*.e2e-spec.ts`): boot the full `AppModule` against a real Postgres and hit it over HTTP (supertest). They need Postgres on `localhost:5432` — `docker compose up -d postgres` or the running dev stack. Credentials are taken from the root `.env`; the tests use a separate database `<DB_NAME>_test`, created automatically (see [`test/e2e-env.ts`](test/e2e-env.ts)), so dev data isn't touched.
+- **Unit** (`npm run test`, `src/**/*.spec.ts`): no DB, dependencies are mocked. Cover the customer session (cookie parsing, session resolution and the grace period, the receipt redirect), the execution-time calculator, the seeder and `OrdersController`.
+- **E2E** (`npm run test:e2e`, `test/*.e2e-spec.ts`): boot the full `AppModule` against a real Postgres and hit it over HTTP (supertest) and socket.io: the receipt flow (create order → `GET /r/:token` → cookie → `GET /customer/order`), rejection without a session, and the `/customers` handshake check. They need Postgres on `localhost:5432` — `docker compose up -d postgres` or the running dev stack. Credentials are taken from the root `.env`; the tests use a separate database `<DB_NAME>_test`, created automatically (see [`test/e2e-env.ts`](test/e2e-env.ts)), so dev data isn't touched.
 
 ## Notes
 
 - `synchronize: true` in [`config/db.module.ts`](src/config/db.module.ts): the schema follows the entities automatically, there are no migrations. Don't run against data you can't lose.
-- Refresh tokens are stubbed out (commented in `customer-auth.service.ts`); only access tokens are issued.
+- Customer auth is the receipt session (`modules/client/session`): a random claim token per order, only its sha256 in `order.claimTokenHash`; the `eq_session` HttpOnly cookie carries the token itself and is checked against the order on every request, so closing the order (plus `CUSTOMER_SESSION_GRACE_HOURS`) revokes it. There are no JWTs. Flow and endpoints: [root README → Customer flow](../../README.md#customer-flow-receipt-qr).
+- The API expects to sit behind the web app's proxy (`/api/*` → `/*`): receipt redirects are relative (`/order`, `/scan-error`), so hitting the API port directly in a browser won't land on the app.

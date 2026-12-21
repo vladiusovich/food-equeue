@@ -28,7 +28,7 @@ food-equeue/
 
 The API is organized into `modules/client` (customer-facing, protected by the receipt session cookie), `modules/staff` (kitchen/counter operations), `modules/core` (branches, order execution-time calculator, dev seeder) and `modules/shared` (TypeORM entities, domain events). See [`packages/api/README.md`](packages/api/README.md) and [`packages/web/README.md`](packages/web/README.md) for per-package details.
 
-> ⚠️ **Security status:** the `/staff/*` endpoints and the `/admin` WebSocket namespace have **no authentication**, and both gateways allow CORS from any origin. Don't expose the API publicly until staff auth is in place (see [`docs/ARCHITECTURE-ANALYSIS.md`](docs/ARCHITECTURE-ANALYSIS.md)). Also, TypeORM runs with `synchronize: true` and there are no migrations — schema changes are applied automatically on startup and can drop data.
+> ⚠️ **Security status:** customer endpoints and the `/customers` socket are protected by the receipt session cookie (see [Customer flow](#customer-flow-receipt-qr)), but the `/staff/*` endpoints and the `/admin` WebSocket namespace have **no authentication**, and `/admin` allows CORS from any origin. Don't expose the API publicly until staff auth is in place (see [`docs/ARCHITECTURE-ANALYSIS.md`](docs/ARCHITECTURE-ANALYSIS.md)). Also, TypeORM runs with `synchronize: true` and there are no migrations — schema changes are applied automatically on startup and can drop data.
 
 ## Getting Started
 
@@ -179,7 +179,7 @@ The cookie only reaches the API if the browser sees one origin, so the web serve
 
 Events are triggered by order created/updated domain events (`@nestjs/event-emitter`).
 
-A Postman collection covering all endpoints is available in the team workspace ("Food eQueue").
+A Postman collection is available in the team workspace ("Food eQueue"). It predates the receipt-session change (December 2026): `POST /customer/auth/identify`, `POST /customer/order` and `GET /orders/customer` no longer exist — check it against the table above.
 
 ## Deployment
 
@@ -191,7 +191,15 @@ cp .env.example .env   # first time only; set real secrets, keep SEED_DEMO_DATA=
 docker compose up -d --build
 ```
 
-`docker-compose.yml` tags the images `food-equeue/api:latest` / `food-equeue/web:latest` and builds the prod stage of each Dockerfile. Set `CUSTOMER_APP_URL` to the public URL of the web app (receipt QR codes use it). If TLS is terminated in front of the stack, use the `https://` URL so the session cookie gets the `Secure` flag.
+`docker-compose.yml` tags the images `food-equeue/api:latest` / `food-equeue/web:latest` and builds the prod stage of each Dockerfile. Set `CUSTOMER_APP_URL` to the public URL of the web app (receipt QR codes use it). If TLS is terminated in front of the stack, use the `https://` URL so the session cookie gets the `Secure` flag. Customers only need the web URL (nginx proxies the API); the API port doesn't have to be public.
+
+### Upgrading to the receipt-session flow (December 2026)
+
+When deploying a version from before this change:
+
+- **`.env`**: rename `CLIENT_APP_URL` → `CUSTOMER_APP_URL` and drop the `/authorize` suffix (the API refuses to start with it); rename `IS_DEV` → `SEED_DEMO_DATA` (keep it `false` on real data). Remove `JWT_SECRET`, `JWT_EXPIRES_IN`, `CLIENT_APP_LOCAL_NETWORK_URL`, `IS_LOCAL_NETWORK_DEPLOY`, `PUBLIC_FOOD_SERVER_URL`, `PUBLIC_FOOD_SERVER_SOCKET_URL` — they are no longer read.
+- **Database**: on the first start TypeORM (`synchronize: true`) drops the `order.hash` column and adds `claimTokenHash`. QR codes printed before the upgrade stop working; reissue them with `GET /staff/orders/qr-code?orderId=` if needed.
+- **Images**: rebuild both (`docker compose up -d --build`): the web image now contains the nginx proxy config, the API image lost the JWT/bcrypt dependencies.
 
 ## Architecture Notes
 

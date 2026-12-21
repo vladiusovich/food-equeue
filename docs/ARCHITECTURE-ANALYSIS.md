@@ -19,8 +19,9 @@ Context (at the time): the customer queue client app already exists; a staff cli
 - The API is logically split into `modules/client`, `modules/staff`, `modules/core`, `modules/shared` — a solid foundation for further separation.
 - **Database — PostgreSQL 16** in the root `docker-compose.yml`. Schema is managed by TypeORM `synchronize: true` (no migrations), which is risky for production data.
 - **Deployment** — manual `docker compose up -d --build` on the target host; there is currently no CI/CD pipeline. A separate dev stack (`docker-compose.dev.yml`) provides hot reload and an API debugger.
-- **Critical finding (still open)**: the `staff` controllers (`staff-orders.controller.ts`, `staff-products.controller.ts`, `qr-code.order.controller.ts`) have **no guards at all** — not a single staff endpoint is protected by authentication/authorization. Both WebSocket gateways also use CORS `origin: "*"`. This needs closing before the staff API goes to production.
-- The `/admin` gateway emits `staff.orders.updated` to branch rooms; staff clients join a room with `staff.user.join` `{ branchId }` (same pattern as `/customers`).
+- **Customer auth (reworked 2026-12-21)**: the receipt QR links to the API (`/api/r/<claim token>`), which sets an HttpOnly session cookie and redirects into the web app; customer HTTP routes and the `/customers` socket identify the order from that cookie only (the server assigns socket rooms). The web app reaches the API through its own origin (nginx / vite proxy `/api`, `/socket.io`), so `/customers` needs no CORS. This replaced a hash → JWT exchange in the SPA where the token didn't identify the order, any token opened any order (`GET /orders/customer?id=`) and clients chose their own socket room.
+- **Critical finding (still open)**: the `staff` controllers (`staff-orders.controller.ts`, `staff-products.controller.ts`, `qr-code.order.controller.ts`) have **no guards at all** — not a single staff endpoint is protected by authentication/authorization (anyone can create orders or reissue receipt QR codes). The `/admin` gateway still uses CORS `origin: "*"`. This needs closing before the staff API goes to production.
+- The `/admin` gateway emits `staff.orders.updated` to branch rooms; staff clients join a room with `staff.user.join` `{ branchId }` — the pattern `/customers` used before the rework; staff auth should move it to server-assigned rooms as well.
 
 ## 1. Should the staff API and client API be separated?
 
@@ -28,9 +29,9 @@ Context (at the time): the customer queue client app already exists; a staff cli
 
 What's already been done (`modules/client` vs `modules/staff`) is the right first step, but it's not enough. Still needed:
 
-- **A dedicated auth boundary for staff**: its own JWT audience/secret, its own guards, most likely username/password + roles (cashier/cook/manager/branch owner) rather than the receipt-session flow used for customers. Don't reuse the `customer-auth` infrastructure for staff, even partially.
-- **Dedicated route prefixes** — `/staff/*` already exists de facto; it's worth formalizing `/api/client/*` and `/api/staff/*` at the reverse-proxy/versioning level so traffic can be filtered/rate-limited by prefix later without refactoring.
-- **Dedicated rate-limit/CORS policies** — both gateways currently use `origin: "*"`, which is especially risky for staff since that API can create/modify orders.
+- **A dedicated auth boundary for staff**: its own guards and credentials, most likely username/password + roles (cashier/cook/manager/branch owner) rather than the receipt-session flow used for customers. Don't reuse the customer session (`modules/client/session`) for staff, even partially.
+- **Dedicated route prefixes** — `/staff/*` already exists de facto, and since 2026-12 the web app reaches the API under `/api/*` through its reverse proxy; it's worth formalizing `/api/client/*` and `/api/staff/*` so traffic can be filtered/rate-limited by prefix later without refactoring.
+- **Dedicated rate-limit/CORS policies** — the `/admin` gateway still uses `origin: "*"` (`/customers` no longer does), which is especially risky for staff since that API can create/modify orders.
 
 Splitting into two fully independent services only pays off once there's a concrete reason: different load profiles requiring independent scaling, different teams releasing independently, or a need for independent availability (staff API staying up even if the client API goes down, or vice versa). At "dozens of branches, dozens of orders per branch," that scale isn't there yet — two processes instead of one would mean double the operational overhead (two deployments, two configs, inter-service auth, duplicated access to shared order tables) without real benefit.
 
