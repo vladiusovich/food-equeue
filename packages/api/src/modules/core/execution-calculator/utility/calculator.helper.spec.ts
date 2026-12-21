@@ -1,35 +1,41 @@
-import { calculateDeltaInMinutes, calculateMedian } from "./calculator.helper";
+import { calculateAverage, calculateDeltaInMinutes, calculateMedian } from "./calculator.helper";
 
-describe("calculateDeltaInSeconds", () => {
-    it("should return 0 if readyAt is undefined", () => {
-        const createdAt = new Date();
-        expect(calculateDeltaInMinutes(createdAt)).toBe(0);
+const at = (minutes: number) => new Date(Date.UTC(2024, 0, 1, 12, minutes));
+const order = (createdMin: number, readyMin?: number) => ({
+    createdAt: at(createdMin),
+    readyAt: readyMin === undefined ? undefined : at(readyMin),
+});
+
+describe("calculateDeltaInMinutes", () => {
+    it("returns 0 if readyAt is undefined", () => {
+        expect(calculateDeltaInMinutes(new Date())).toBe(0);
     });
 
-    it("should correctly calculate the difference in seconds", () => {
-        const createdAt = new Date("2024-01-01T12:00:00Z");
-        const readyAt = new Date("2024-01-01T12:05:00Z");
-        expect(calculateDeltaInMinutes(createdAt, readyAt)).toBe(300);
+    it("returns the difference in minutes", () => {
+        expect(calculateDeltaInMinutes(at(0), at(5))).toBe(5);
     });
 });
 
-describe("calculateMedianExecutionTime", () => {
-    it("should return the median of an odd number of elements", () => {
-        const items = [
-            { createdAt: new Date("2024-01-01T12:00:00Z"), readyAt: new Date("2024-01-01T12:05:00Z") },
-            { createdAt: new Date("2024-01-01T12:00:00Z"), readyAt: new Date("2024-01-01T12:06:00Z") },
-            { createdAt: new Date("2024-01-01T12:00:00Z"), readyAt: new Date("2024-01-01T12:07:00Z") },
-        ];
-        expect(calculateMedian(items)).toBe(360);
+describe("calculateMedian", () => {
+    it("returns the middle value for an odd number of elements", () => {
+        expect(calculateMedian([order(0, 7), order(0, 5), order(0, 6)])).toBe(6);
     });
 
-    it("should handle empty array", () => {
-        const items: { createdAt: Date; readyAt?: Date }[] = [];
-        expect(calculateMedian(items)).toBe(NaN);
+    it("averages the two middle values for an even number of elements", () => {
+        expect(calculateMedian([order(0, 4), order(0, 5), order(0, 7), order(0, 10)])).toBe(6);
     });
 
-    it("should handle array with one element", () => {
-        const items = [{ createdAt: new Date("2024-01-01T12:00:00Z"), readyAt: new Date("2024-01-01T12:05:00Z") }];
-        expect(calculateMedian(items)).toBe(300);
+    it("returns the only value for one element", () => {
+        expect(calculateMedian([order(0, 5)])).toBe(5);
+    });
+
+    it("returns NaN for an empty array", () => {
+        expect(calculateMedian([])).toBeNaN();
+    });
+});
+
+describe("calculateAverage", () => {
+    it("ignores orders that are not ready yet and rounds the result", () => {
+        expect(calculateAverage([order(0, 5), order(0, 6), order(0)])).toBe(6); // (5 + 6) / 2 = 5.5 → 6
     });
 });

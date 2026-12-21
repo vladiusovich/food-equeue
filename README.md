@@ -147,7 +147,7 @@ Package-specific scripts (build, lint, test) live in `packages/api/package.json`
 | Staff — Orders | `GET/POST/PUT /staff/orders` |
 | Staff — Products | `GET/POST/PUT/DELETE /staff/products` |
 | Staff — QR Code | `GET /staff/orders/qr-code` |
-| Branches | `GET /branches` |
+| Branches | `GET /branches?id=<id>` |
 | Client — Auth | `POST /customer/auth/identify` |
 | Client — Customer | `POST /customer/order` (JWT) |
 | Client — Orders | `GET /orders`, `GET /orders/customer` (JWT) |

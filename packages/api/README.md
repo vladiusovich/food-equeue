@@ -44,6 +44,11 @@ Modules talk to each other through domain events (`@nestjs/event-emitter`): staf
 
 Native run needs `packages/api/.env` (copy from [`.example.env`](.example.env)) and a reachable Postgres.
 
+## Tests
+
+- **Unit** (`npm run test`, `src/**/*.spec.ts`): no DB, dependencies are mocked. Cover the execution-time calculator, the seeder and `OrdersController`.
+- **E2E** (`npm run test:e2e`, `test/*.e2e-spec.ts`): boot the full `AppModule` against a real Postgres and hit it over HTTP (supertest). They need Postgres on `localhost:5432` — `docker compose up -d postgres` or the running dev stack. Credentials are taken from the root `.env`; the tests use a separate database `<DB_NAME>_test`, created automatically (see [`test/e2e-env.ts`](test/e2e-env.ts)), so dev data isn't touched.
+
 ## Notes
 
 - `synchronize: true` in [`config/db.module.ts`](src/config/db.module.ts): the schema follows the entities automatically, there are no migrations. Don't run against data you can't lose.
