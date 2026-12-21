@@ -10,13 +10,13 @@ Context (at the time): the customer queue client app already exists; a staff cli
 > | 1 | Guards on staff endpoints | ✅ Done (2026-12-21) — every `/staff/*` route and the `/admin` handshake need a staff session |
 > | 2 | Dedicated staff auth boundary | ✅ Done (2026-12-21) — login/password, opaque session cookie (not JWT), roles → permissions + branch scope; see `packages/api/src/modules/staff/auth` |
 > | 3 | SQLite → PostgreSQL | ✅ Done (2026-07-22) — `synchronize: true` without migrations on purpose while there is no production (the DB is disposable); add migrations before the first real deploy |
-> | 4 | Populate shared types | ❌ Open — there is no `packages/shared`; types are duplicated in `packages/api/src/modules/shared` and `packages/web/src/lib/types` |
+> | 4 | Populate shared types | ❌ Open — there is no `packages/shared`; types are duplicated in `packages/api/src/shared` and `packages/web/src/lib/types` |
 > | 5 | Staff client app | ❌ Not started — the repo has only `packages/api` and `packages/web` |
 
 ## Current state of the project
 
 - **Monorepo (npm workspaces)**: `packages/api` (NestJS 10 + TypeORM + Socket.io) and `packages/web` (SvelteKit 2 / Svelte 5, static SPA). No staff client yet.
-- The API is logically split into `modules/client`, `modules/staff`, `modules/core`, `modules/shared` — a solid foundation for further separation.
+- The API is logically split into `modules/customer`, `modules/staff`, the domain modules `modules/orders` / `modules/branches`, and `src/shared` — a solid foundation for further separation (folder rules: `packages/api/README.md` → Structure).
 - **Database — PostgreSQL 16** in the root `docker-compose.yml`. Schema is managed by TypeORM `synchronize: true` (no migrations): fine while there is no production and the database is disposable, to be replaced by migrations before the first real deploy.
 - **Deployment** — manual `docker compose up -d --build` on the target host; there is currently no CI/CD pipeline. A separate dev stack (`docker-compose.dev.yml`) provides hot reload and an API debugger.
 - **Customer auth (reworked 2026-12-21)**: the receipt QR links to the API (`/api/r/<claim token>`), which sets an HttpOnly session cookie and redirects into the web app; customer HTTP routes and the `/customers` socket identify the order from that cookie only (the server assigns socket rooms). The web app reaches the API through its own origin (nginx / vite proxy `/api`, `/socket.io`), so `/customers` needs no CORS. This replaced a hash → JWT exchange in the SPA where the token didn't identify the order, any token opened any order (`GET /orders/customer?id=`) and clients chose their own socket room.
@@ -26,9 +26,9 @@ Context (at the time): the customer queue client app already exists; a staff cli
 
 **Separate at the logic/security level — yes, right now. Separate at the physical deployment level (two services) — not yet.**
 
-What's already been done (`modules/client` vs `modules/staff`) is the right first step, but it's not enough. Still needed:
+What's already been done (`modules/customer` vs `modules/staff`) is the right first step, but it's not enough. Still needed:
 
-- **A dedicated auth boundary for staff**: its own guards and credentials, most likely username/password + roles (cashier/cook/manager/branch owner) rather than the receipt-session flow used for customers. Don't reuse the customer session (`modules/client/session`) for staff, even partially. *(Done 2026-12-21, see above.)*
+- **A dedicated auth boundary for staff**: its own guards and credentials, most likely username/password + roles (cashier/cook/manager/branch owner) rather than the receipt-session flow used for customers. Don't reuse the customer session (`modules/customer/session`) for staff, even partially. *(Done 2026-12-21, see above.)*
 - **Dedicated route prefixes** — `/staff/*` already exists de facto, and since 2026-12 the web app reaches the API under `/api/*` through its reverse proxy; it's worth formalizing `/api/client/*` and `/api/staff/*` so traffic can be filtered/rate-limited by prefix later without refactoring.
 - **Dedicated rate-limit/CORS policies** — CORS is gone everywhere (HTTP and both gateways; browsers come through the same-origin proxy). Rate limiting, starting with `POST /staff/auth/login`, is still missing.
 
