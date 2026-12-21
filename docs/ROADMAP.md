@@ -33,7 +33,7 @@ Gaps found by coverage after the staff auth work (unit + e2e).
 - [x] **P3 — Customer queue mixes branches**: `GET /orders` (and its socket push) lists order numbers of every branch, not only the customer's. *(Fixed, together with the execution time, which is now per branch and pushed to that branch only.)*
 - [x] **P3 — `PUT /staff/orders` emits `order.updated` with an odd payload** (`{ ...toUpdateOrder, updatedOrder }`) and event names are string literals instead of `ORDER_EVENTS`.
 - [ ] **P3 — `Order.branch` has a stray `@JoinTable()`** on a `ManyToOne` relation (`shared/entities/order.entity.ts`).
-- [ ] **P3 — Execution time ignores delivered orders**: the average counts only orders still in status `ready` (`modules/orders/services/execution-time.service.ts`), so a delivered order drops out and an idle branch falls back to its `defaultOrderExecutionTime`. Count every order with a `readyAt` today instead.
+- [x] **P3 — Execution time ignores delivered orders**: the average counts only orders still in status `ready` (`modules/orders/services/execution-time.service.ts`), so a delivered order drops out and an idle branch falls back to its `defaultOrderExecutionTime`. Count every order with a `readyAt` today instead. *(Fixed: every order of today with a `readyAt`, whatever its status now.)*
 
 ## Product / architecture
 

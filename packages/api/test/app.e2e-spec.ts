@@ -5,9 +5,11 @@ import { AddressInfo } from "net";
 import { io } from "socket.io-client";
 import { DataSource } from "typeorm";
 import { AppModule } from "@/app.module";
-import { Branch, StaffSession, StaffUser } from "@/shared";
+import { Branch, Order, StaffSession, StaffUser } from "@/shared";
 import { hashPassword } from "@/modules/staff/auth/credentials/password";
 import { ExecutionTimeTask } from "@/modules/orders/tasks/execution-time.task";
+import { ExecutionTimeService } from "@/modules/orders/services/execution-time.service";
+import { startOfToday } from "date-fns";
 
 const PASSWORD = "e2e-password";
 
@@ -319,6 +321,38 @@ describe("API (e2e)", () => {
 
             expect((await request(server).get(`/r/${oldToken}`)).headers.location).toBe("/scan-error?reason=not_found");
             expect((await request(server).get(`/r/${reissued.body.url.split("/").pop()}`)).headers.location).toBe("/order");
+        });
+    });
+
+    describe("execution time", () => {
+        it("delivering an order keeps its readyAt", async () => {
+            const created = await createOrder(cashier1Cookie);
+            const setStatus = (status: string) =>
+                request(server).put("/staff/orders").set("Cookie", cashier1Cookie).send({ id: created.body.id, status }).expect(200);
+
+            await setStatus("ready");
+            await setStatus("delivered");
+
+            const [order] = (await request(server).get("/staff/orders").set("Cookie", cashier1Cookie).query({ id: created.body.id }).expect(200))
+                .body;
+            expect(order).toMatchObject({ status: "delivered", readyAt: expect.any(String), deliveredAt: expect.any(String) });
+        });
+
+        it("counts today's delivered orders, not only the ones still ready", async () => {
+            // A branch of its own, so other tests' orders don't change the average
+            const dataSource = app.get(DataSource);
+            const branch = { id: 3, name: "e2e branch 3", address: "e2e", description: "e2e", defaultOrderExecutionTime: 30 };
+            await dataSource.getRepository(Branch).save(branch);
+            await dataSource.getRepository(Order).delete({ branch: { id: 3 } });
+
+            const minute = (n: number) => new Date(startOfToday().getTime() + n * 60_000);
+            await dataSource.getRepository(Order).save([
+                { status: "delivered", branch, products: [], createdAt: minute(60), readyAt: minute(66), deliveredAt: minute(70) },
+                { status: "ready", branch, products: [], createdAt: minute(60), readyAt: minute(68) },
+                { status: "inProgress", branch, products: [], createdAt: minute(60) },
+            ]);
+
+            await expect(app.get(ExecutionTimeService).getAverage(branch)).resolves.toBe(7);
         });
     });
 

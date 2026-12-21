@@ -1,6 +1,6 @@
 import { Injectable } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
-import { LessThanOrEqual, MoreThanOrEqual, Repository } from "typeorm";
+import { Between, MoreThanOrEqual, Repository } from "typeorm";
 import { startOfToday, endOfToday } from "date-fns";
 import { Branch, Order } from "@/shared";
 import { calculateAverage } from "../utils/execution-time.calculator";
@@ -14,29 +14,28 @@ export class ExecutionTimeService {
 
     /**
      * Today's average minutes from order to "ready" in the branch; the branch's own default
-     * until it has a ready order today.
+     * until one of today's orders has been ready.
      */
     async getAverage(branch: Pick<Branch, "id" | "defaultOrderExecutionTime">): Promise<number> {
-        const readyOrders = await this.getReadyOrders(branch.id);
+        const readyOrders = await this.getOrdersReadyToday(branch.id);
+        const average = readyOrders.length > 0 ? calculateAverage(readyOrders) : NaN;
 
-        if (readyOrders.length === 0) {
-            return branch.defaultOrderExecutionTime;
-        }
-
-        return calculateAverage(readyOrders);
+        // NaN: no ready orders, or all of them "ready" the instant they were created
+        return Number.isFinite(average) ? average : branch.defaultOrderExecutionTime;
     }
 
-    private async getReadyOrders(branchId: number) {
-        const orders = await this.orderRepository.find({
+    /**
+     * Every order of today that reached "ready", whatever its status now: `readyAt` stays
+     * set after it is delivered (or cancelled), and those orders count too.
+     */
+    private getOrdersReadyToday(branchId: number): Promise<Pick<Order, "createdAt" | "readyAt">[]> {
+        return this.orderRepository.find({
             where: {
                 branch: { id: branchId },
                 createdAt: MoreThanOrEqual(startOfToday()),
-                readyAt: LessThanOrEqual(endOfToday()),
-                status: "ready",
+                readyAt: Between(startOfToday(), endOfToday()),
             },
             select: ["createdAt", "readyAt"],
         });
-
-        return orders.filter((order) => order.readyAt);
     }
 }
