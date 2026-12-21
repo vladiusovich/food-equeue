@@ -1,0 +1,6 @@
+{
+    "sarif-viewer.connectToGithubCodeScanning": "off",
+    // Docker Compose merge tags (docker-compose.dev.yml) — valid for compose,
+    // unknown to the YAML language server without this.
+    "yaml.customTags": ["!override sequence", "!override mapping", "!reset sequence", "!reset mapping", "!reset scalar"]
+}

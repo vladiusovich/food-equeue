@@ -1,0 +1,22 @@
+{
+    "version": "0.2.0",
+    "configurations": [
+        {
+            // Attach to the API running in the dev stack (docker-run.cmd dev):
+            // nest --debug listens on 0.0.0.0:9229 inside the container.
+            "type": "node",
+            "request": "attach",
+            "name": "Docker: Attach to API",
+            "address": "localhost",
+            "port": 9229,
+            // Container path <-> host path, so breakpoints in src/*.ts resolve
+            "localRoot": "${workspaceFolder}/packages/api",
+            "remoteRoot": "/usr/src/app",
+            "sourceMaps": true,
+            "outFiles": ["${workspaceFolder}/packages/api/dist/**/*.js"],
+            // nest --watch restarts the process on every change: reattach automatically
+            "restart": true,
+            "skipFiles": ["<node_internals>/**", "**/node_modules/**"]
+        }
+    ]
+}

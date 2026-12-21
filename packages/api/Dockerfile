@@ -1,6 +1,8 @@
 ARG NODE_VERSION=22.4.1
 
-FROM node:${NODE_VERSION}-alpine AS build
+# Stage: dev — dependencies only (incl. devDependencies), sources are
+# bind-mounted by docker-compose.dev.yml. Not used by the prod build.
+FROM node:${NODE_VERSION}-alpine AS dev
 
 # Set the working directory inside the container
 WORKDIR /usr/src/app
@@ -10,6 +12,13 @@ COPY package*.json ./
 
 # Install dependencies (reproducible install from lockfile)
 RUN npm ci
+
+EXPOSE 3000 9229
+
+CMD ["npx", "nest", "start", "--watch", "--path", "tsconfig.dev.json", "--debug", "0.0.0.0:9229"]
+
+# Stage: build — compiles the app on top of the dev dependencies
+FROM dev AS build
 
 # Copy the rest of the application source code
 COPY . .
